@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\InvPara;
 use App\Models\Invoice;
 use App\Models\CreditTransaction;
+use App\Support\AuditLogger;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -750,6 +751,27 @@ class CustomerController extends Controller
                     'notes' => "Reason: {$request->reason}" . ($request->notes ? " | {$request->notes}" : ''),
                     'transaction_date' => $request->adjustment_date
                 ]);
+
+                // V-11: a manual balance adjustment is the single most abusable
+                // operation in this system - it moves money with no
+                // corresponding sale - so it gets a security audit entry naming
+                // the operator, their IP and the before/after figures, not just
+                // a CreditTransaction row.
+                AuditLogger::record(
+                    action: 'customer.credit.adjusted',
+                    description: sprintf(
+                        'Credit balance of %s (%s) adjusted from %s to %s. Reason: %s',
+                        $customer->customer_name,
+                        $customer->customer_code,
+                        number_format($previousBalance, 2),
+                        number_format($newBalance, 2),
+                        $request->reason
+                    ),
+                    subject: ['customer', $customer->customer_code],
+                    old: ['credit_balance' => $previousBalance],
+                    new: ['credit_balance' => $newBalance, 'reason' => $request->reason],
+                    severity: AuditLogger::SEVERITY_WARNING,
+                );
 
                 // ✅ return with department (optional but consistent)
                 $customer->load('department');
