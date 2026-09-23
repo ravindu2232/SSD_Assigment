@@ -70,6 +70,16 @@ class BusinessIntegrityTest extends SecurityTestCase
             'previous_balance' => 45000.00,
             'new_balance' => 40000.00,
         ]);
+
+        // A ledger row alone does not record who made this manual money move.
+        // This guards against the audit call being removed during integration.
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'customer.credit.adjusted',
+            'actor_id' => $this->admin->id,
+            'subject_type' => 'customer',
+            'subject_id' => 'CUS0001',
+            'severity' => 'warning',
+        ]);
     }
 
     // =======================================================================
