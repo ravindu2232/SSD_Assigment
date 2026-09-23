@@ -19,9 +19,10 @@ use Illuminate\Support\Facades\DB;
 
 class InvoiceController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         $invoices = Invoice::with(['items.stockMovements', 'customer', 'createdBy', 'department'])
+            ->visibleTo($request->user())
             ->orderBy('created_at', 'desc')
             ->get();
 
@@ -283,7 +284,7 @@ class InvoiceController extends Controller
         }
     }
 
-    public function show($id)
+    public function show(Request $request, $id)
     {
         if (!is_numeric($id) || $id <= 0) {
             return response()->json([
@@ -293,6 +294,7 @@ class InvoiceController extends Controller
         }
 
         $invoice = Invoice::with(['items.stockMovements', 'customer', 'createdBy', 'department'])
+            ->visibleTo($request->user())
             ->find($id);
 
         if (!$invoice) {
@@ -437,7 +439,7 @@ public function update(Request $request, $id)
     DB::beginTransaction();
 
     try {
-        $invoice = Invoice::with('items')->find($id);
+        $invoice = Invoice::with('items')->visibleTo($request->user())->find($id);
 
         if (!$invoice) {
             return response()->json([

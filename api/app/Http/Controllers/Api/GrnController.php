@@ -202,10 +202,10 @@ class GrnController extends Controller
     // =========================================================================
     //  SHOW
     // =========================================================================
-    public function show($id)
+    public function show(Request $request, $id)
     {
         try {
-            $grn = Grn::with(['items', 'createdBy', 'department'])->find($id);
+            $grn = Grn::with(['items', 'createdBy', 'department'])->visibleTo($request->user())->find($id);
 
             if (!$grn) {
                 return response()->json(['success' => false, 'message' => 'GRN not found'], 404);

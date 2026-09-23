@@ -46,7 +46,24 @@ return [
     |
     */
 
-    'expiration' => null,
+    /*
+     * V-06 fix. This was `null`, meaning issued tokens NEVER expired.
+     *
+     * Combined with the other defects that made a live token permanently
+     * valuable to an attacker:
+     *   - the token sat in localStorage where any script could read it (V-16)
+     *   - the print templates had a stored XSS that read exactly that (V-13)
+     *   - deactivating a user did not revoke their existing tokens
+     *
+     * so one poisoned customer name yielded an administrator credential good
+     * forever. The personal_access_tokens table always had an expires_at
+     * column; nothing ever set it.
+     *
+     * 480 minutes = 8 hours, which is one shop shift. A cashier signs in at the
+     * start of the day and is not interrupted mid-sale; a token stolen at 09:00
+     * is useless by 17:00. Configurable so a deployment can shorten it.
+     */
+    'expiration' => (int) env('SANCTUM_TOKEN_EXPIRATION', 480),
 
     /*
     |--------------------------------------------------------------------------
@@ -61,7 +78,10 @@ return [
     |
     */
 
-    'token_prefix' => env('SANCTUM_TOKEN_PREFIX', ''),
+    // V-06: a recognisable prefix lets GitHub's and GitLab's secret scanners
+    // detect a Sanctum token committed by mistake - which, given this project
+    // had already committed a .env (V-14), is a realistic failure mode.
+    'token_prefix' => env('SANCTUM_TOKEN_PREFIX', 'pubudupos_'),
 
     /*
     |--------------------------------------------------------------------------

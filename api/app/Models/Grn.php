@@ -4,9 +4,12 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Concerns\ScopedToDepartment;
 
 class Grn extends Model
 {
+    use ScopedToDepartment;
+
     use HasFactory;
 
     protected $fillable = [

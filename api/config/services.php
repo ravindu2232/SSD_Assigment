@@ -36,5 +36,33 @@ return [
         'rest_api_key' => env('ONESIGNAL_REST_API_KEY'),
 ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Google OpenID Connect
+    |--------------------------------------------------------------------------
+    |
+    | Credentials for the "Sign in with Google" flow (Authorization Code +
+    | PKCE). Create a "Web application" OAuth 2.0 client at
+    | https://console.cloud.google.com/apis/credentials and register `redirect`
+    | there EXACTLY as it appears below - Google matches the redirect URI
+    | string for string, which is itself a security control: it stops an
+    | attacker redirecting the authorization code to a host they control.
+    |
+    | The client SECRET lives here, server-side, and is never sent to the
+    | browser. The client ID is public by design in this flow: it identifies the
+    | application, it does not authenticate it.
+    |
+    | hosted_domain, when set, restricts sign-in to one Google Workspace domain.
+    | It is enforced on the `hd` CLAIM of the verified ID token, not on the
+    | request parameter of the same name - that parameter is only a hint to
+    | Google's account chooser and the user can simply remove it from the URL.
+    |
+    */
+    'google' => [
+        'client_id' => env('GOOGLE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+        'redirect' => env('GOOGLE_REDIRECT_URI'),
+        'hosted_domain' => env('GOOGLE_HOSTED_DOMAIN'),
+    ],
 
 ];

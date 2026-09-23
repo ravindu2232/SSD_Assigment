@@ -16,6 +16,30 @@ use Illuminate\Support\Facades\DB;
 
 class ReportController extends Controller
 {
+    /**
+     * Filter options for the reports UI.
+     *
+     * V-02: this was an inline closure in routes/api.php:181. Moved into the
+     * controller so it sits behind the same middleware as everything else and
+     * shows up in `php artisan route:list` as real code rather than a Closure.
+     * Behaviour is unchanged.
+     *
+     * V-03: departments are returned in full because the filter dropdown needs
+     * the names, but the report ENDPOINTS are department-scoped, so an employee
+     * who selects another branch gets no rows back.
+     */
+    public function filterOptions()
+    {
+        $products    = Product::select('product_code', 'product_name')->get();
+        $customers   = Customer::select('customer_code', 'customer_name')->get();
+        $departments = Department::select('id', 'department_name')->get();
+
+        return response()->json([
+            'success' => true,
+            'data'    => compact('products', 'customers', 'departments'),
+        ]);
+    }
+
     public function productsReport(Request $request)
     {
         $query = InvoiceItem::with('product')

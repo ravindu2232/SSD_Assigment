@@ -66,6 +66,10 @@ class Kernel extends HttpKernel
         'throttle' => \Illuminate\Routing\Middleware\ThrottleRequests::class,
         'verified' => \Illuminate\Auth\Middleware\EnsureEmailIsVerified::class,
         'admin' => \App\Http\Middleware\AdminMiddleware::class,
+        // V-06: re-checks is_active on EVERY request. It was previously
+        // checked only at login, so a deactivated employee's existing token
+        // kept working indefinitely.
+        'active' => \App\Http\Middleware\EnsureUserIsActive::class,
         'employee' => \App\Http\Middleware\EmployeeMiddleware::class,
         'check.auth' => \App\Http\Middleware\CheckAuthentication::class,
     ];

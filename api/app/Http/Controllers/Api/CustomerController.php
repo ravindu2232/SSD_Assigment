@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\InvPara;
 use App\Models\Invoice;
 use App\Models\CreditTransaction;
+use App\Support\AuditLogger;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -14,11 +15,12 @@ use Illuminate\Support\Facades\Log;
 
 class CustomerController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         try {
             // ✅ include department details for table display
             $customers = Customer::with('department')
+                ->visibleTo($request->user())
                 ->orderBy('id', 'desc')
                 ->get();
 
@@ -126,11 +128,11 @@ class CustomerController extends Controller
         }
     }
 
-    public function show($id)
+    public function show(Request $request, $id)
     {
         try {
             // ✅ include department
-            $customer = Customer::with('department')->find($id);
+            $customer = Customer::with('department')->visibleTo($request->user())->find($id);
 
             if (!$customer) {
                 return response()->json([
@@ -156,7 +158,7 @@ class CustomerController extends Controller
     public function update(Request $request, $id)
     {
         try {
-            $customer = Customer::find($id);
+            $customer = Customer::visibleTo($request->user())->find($id);
 
             if (!$customer) {
                 return response()->json([
@@ -238,12 +240,12 @@ class CustomerController extends Controller
         }
     }
 
-    public function destroy($id)
+    public function destroy(Request $request, $id)
     {
         DB::beginTransaction();
 
         try {
-            $customer = Customer::find($id);
+            $customer = Customer::visibleTo($request->user())->find($id);
 
             if (!$customer) {
                 return response()->json([
@@ -333,7 +335,7 @@ class CustomerController extends Controller
             ]);
 
             return DB::transaction(function () use ($request, $id) {
-                $customer = Customer::find($id);
+                $customer = Customer::visibleTo($request->user())->find($id);
 
                 if (!$customer) {
                     return response()->json([
@@ -395,10 +397,10 @@ class CustomerController extends Controller
     }
 
     // Get credit transactions
-    public function creditTransactions($id)
+    public function creditTransactions(Request $request, $id)
     {
         try {
-            $customer = Customer::find($id);
+            $customer = Customer::visibleTo($request->user())->find($id);
 
             if (!$customer) {
                 return response()->json([
@@ -442,10 +444,10 @@ class CustomerController extends Controller
         }
     }
 
-    public function getCreditInvoices($id)
+    public function getCreditInvoices(Request $request, $id)
     {
         try {
-            $customer = Customer::find($id);
+            $customer = Customer::visibleTo($request->user())->find($id);
 
             if (!$customer) {
                 return response()->json([
@@ -532,7 +534,7 @@ class CustomerController extends Controller
                 'allocation' => 'sometimes|array'
             ]);
 
-            $customer = Customer::find($id);
+            $customer = Customer::visibleTo($request->user())->find($id);
 
             if (!$customer) {
                 return response()->json([
@@ -649,10 +651,10 @@ class CustomerController extends Controller
     }
 
     // Get credit payment history
-    public function creditPaymentHistory($id)
+    public function creditPaymentHistory(Request $request, $id)
     {
         try {
-            $customer = Customer::find($id);
+            $customer = Customer::visibleTo($request->user())->find($id);
 
             if (!$customer) {
                 return response()->json([
@@ -710,7 +712,7 @@ class CustomerController extends Controller
             ]);
 
             return DB::transaction(function () use ($request, $id) {
-                $customer = Customer::find($id);
+                $customer = Customer::visibleTo($request->user())->find($id);
 
                 if (!$customer) {
                     return response()->json([
@@ -750,6 +752,27 @@ class CustomerController extends Controller
                     'notes' => "Reason: {$request->reason}" . ($request->notes ? " | {$request->notes}" : ''),
                     'transaction_date' => $request->adjustment_date
                 ]);
+
+                // V-11: a manual balance adjustment is the single most abusable
+                // operation in this system - it moves money with no
+                // corresponding sale - so it gets a security audit entry naming
+                // the operator, their IP and the before/after figures, not just
+                // a CreditTransaction row.
+                AuditLogger::record(
+                    action: 'customer.credit.adjusted',
+                    description: sprintf(
+                        'Credit balance of %s (%s) adjusted from %s to %s. Reason: %s',
+                        $customer->customer_name,
+                        $customer->customer_code,
+                        number_format($previousBalance, 2),
+                        number_format($newBalance, 2),
+                        $request->reason
+                    ),
+                    subject: ['customer', $customer->customer_code],
+                    old: ['credit_balance' => $previousBalance],
+                    new: ['credit_balance' => $newBalance, 'reason' => $request->reason],
+                    severity: AuditLogger::SEVERITY_WARNING,
+                );
 
                 // ✅ return with department (optional but consistent)
                 $customer->load('department');
