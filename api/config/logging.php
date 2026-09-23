@@ -65,6 +65,38 @@ return [
             'replace_placeholders' => true,
         ],
 
+        /*
+        |----------------------------------------------------------------------
+        | security (V-11)
+        |----------------------------------------------------------------------
+        | A dedicated, separate file for the security audit trail, written by
+        | App\Support\AuditLogger alongside the audit_logs table.
+        |
+        | Why a separate channel rather than the application log:
+        |   - The application log is noisy and rotated on volume; security
+        |     events must not be pushed out of retention by a burst of
+        |     application errors.
+        |   - 'level' => 'info' pins the floor independently of LOG_LEVEL, so
+        |     raising LOG_LEVEL to 'warning' in production - which the hardened
+        |     .env.example now does - cannot silently discard successful-login
+        |     and privilege-change records.
+        |   - 90-day retention rather than 14, because incidents are usually
+        |     discovered long after they happen.
+        |   - It is the file that gets shipped to a SIEM, and the copy that
+        |     survives if the database itself is what was compromised.
+        */
+        'security' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/security.log'),
+            'level' => 'info',
+            'days' => env('SECURITY_LOG_RETENTION_DAYS', 90),
+            'replace_placeholders' => true,
+            // A failure to write the audit file must not take down the request
+            // it was recording; AuditLogger also catches, this is belt and
+            // braces.
+            'ignore_exceptions' => true,
+        ],
+
         'daily' => [
             'driver' => 'daily',
             'path' => storage_path('logs/laravel.log'),

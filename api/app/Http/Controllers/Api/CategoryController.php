@@ -17,7 +17,7 @@ class CategoryController extends Controller
 
     public function store(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
             'category_name' => 'required|string|max:255',
             'status' => 'nullable|string'
         ]);
@@ -26,11 +26,13 @@ class CategoryController extends Controller
         $categoryCode = 'CAT' . str_pad($invPara->category_code, 4, '0', STR_PAD_LEFT);
         $invPara->increment('category_code');
 
-        $category = Category::create([
-            'category_code' => $categoryCode,
-            'category_name' => $request->category_name,
-            'status' => $request->status ?? 'active'
-        ]);
+        // V-04: build from the VALIDATED subset only, then set the
+        // server-generated business key by direct assignment - it is no
+        // longer mass-assignable (see Category::$fillable).
+        $category = new Category($validated);
+        $category->category_code = $categoryCode;
+        $category->status = $validated['status'] ?? 'active';
+        $category->save();
 
         return response()->json(['success' => true, 'data' => $category], 201);
     }
@@ -38,7 +40,17 @@ class CategoryController extends Controller
     public function update(Request $request, $id)
     {
         $category = Category::findOrFail($id);
-        $category->update($request->all());
+
+        // V-04: this was $category->update($request->all()) with NO validation
+        // at all, so any caller could rewrite category_code - the key every
+        // other record joins on. Validate, then assign only what was
+        // validated.
+        $validated = $request->validate([
+            'category_name' => 'sometimes|required|string|max:255',
+            'status' => 'sometimes|nullable|string|in:active,inactive',
+        ]);
+
+        $category->update($validated);
         return response()->json(['success' => true, 'data' => $category]);
     }
 

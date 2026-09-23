@@ -144,6 +144,13 @@ class ProductController extends Controller
             'message' => $firstError
         ], 422);
 
+    } catch (ValidationException $e) {
+        // V-04: a validation failure is a 4xx, not a server fault. The
+        // generic catch below used to swallow it and return 500, which hid
+        // input-validation problems from clients and from monitoring.
+        // Re-throw so the exception handler renders the standard 422 with
+        // per-field messages.
+        throw $e;
     } catch (Exception $e) {
         DB::rollBack();
         Log::error('Product creation error: ' . $e->getMessage());
@@ -286,6 +293,13 @@ public function update(Request $request, $id)
                 'message' => $firstError
             ], 422);
 
+        } catch (ValidationException $e) {
+            // V-04: a validation failure is a 4xx, not a server fault. The
+            // generic catch below used to swallow it and return 500, which hid
+            // input-validation problems from clients and from monitoring.
+            // Re-throw so the exception handler renders the standard 422 with
+            // per-field messages.
+            throw $e;
         } catch (Exception $e) {
             Log::error('Product update error: ' . $e->getMessage());
 
@@ -358,6 +372,13 @@ public function update(Request $request, $id)
                 'message' => $firstError
             ], 422);
 
+        } catch (ValidationException $e) {
+            // V-04: a validation failure is a 4xx, not a server fault. The
+            // generic catch below used to swallow it and return 500, which hid
+            // input-validation problems from clients and from monitoring.
+            // Re-throw so the exception handler renders the standard 422 with
+            // per-field messages.
+            throw $e;
         } catch (Exception $e) {
             Log::error('Product import update error: ' . $e->getMessage());
 
@@ -485,6 +506,13 @@ public function update(Request $request, $id)
                 'message' => $firstError
             ], 422);
 
+        } catch (ValidationException $e) {
+            // V-04: a validation failure is a 4xx, not a server fault. The
+            // generic catch below used to swallow it and return 500, which hid
+            // input-validation problems from clients and from monitoring.
+            // Re-throw so the exception handler renders the standard 422 with
+            // per-field messages.
+            throw $e;
         } catch (Exception $e) {
             Log::error('Product search error: ' . $e->getMessage(), [
                 'query' => $request->get('query'),
@@ -744,6 +772,13 @@ public function bulkImport(Request $request)
             'message' => collect($e->errors())->flatten()->first()
         ], 422);
 
+    } catch (ValidationException $e) {
+        // V-04: a validation failure is a 4xx, not a server fault. The
+        // generic catch below used to swallow it and return 500, which hid
+        // input-validation problems from clients and from monitoring.
+        // Re-throw so the exception handler renders the standard 422 with
+        // per-field messages.
+        throw $e;
     } catch (\Exception $e) {
         DB::rollBack();
         Log::error('Bulk import error', ['error' => $e->getMessage()]);

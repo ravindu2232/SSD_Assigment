@@ -10,6 +10,10 @@ use App\Models\GrnItem;
 use App\Models\InvPara;
 use App\Models\Customer;
 use App\Models\CreditTransaction;
+use App\Models\DiscountRequest;
+use App\Models\Service;
+use App\Support\AuditLogger;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -56,12 +60,73 @@ class InvoiceController extends Controller
             $invNo = 'INV' . str_pad($invPara->inv_code, 4, '0', STR_PAD_LEFT);
             $invPara->increment('inv_code');
 
+            // ---------------------------------------------------------------
+            // V-10. PRICE RESOLUTION AND STOCK ALLOCATION
+            //
+            // This loop previously read the unit price straight off the
+            // request:
+            //
+            //     $sellingPrice = (float) $item['selling_price'];
+            //     $discount     = (float) ($item['discount'] ?? 0);
+            //
+            // The server computed the TOTALS itself, which looks like
+            // server-side control but is not: the totals were computed from
+            // numbers the attacker supplied. A cashier could post
+            // selling_price = 1 for a 32,000 LKR tyre and the server stored
+            // net_total = 1, making the entire DiscountRequest approval
+            // workflow decorative.
+            //
+            // Prices and discounts are now resolved from the database BEFORE
+            // anything is totalled or persisted:
+            //   - product unit price  -> the FIFO-allocated grn_items batches
+            //   - service unit price  -> services.price
+            //   - discount            -> an approved, unconsumed DiscountRequest
+            //
+            // Stock allocation moves up here too, because for products the
+            // authoritative price depends on which batches FIFO selects. The
+            // whole method already runs inside one transaction, so moving the
+            // allocation earlier does not change its atomicity.
+            // ---------------------------------------------------------------
+            $resolvedItems = [];
             $totalAmount = 0;
             $totalDiscount = 0;
-            foreach ($request->items as $item) {
+
+            foreach ($request->items as $index => $item) {
+                $itemType = $item['type'] ?? 'product';
                 $qty = (float) $item['qty'];
-                $sellingPrice = (float) $item['selling_price'];
-                $discount = (float) ($item['discount'] ?? 0);
+                $allocations = [];
+                $grnCode = 'SERVICE';
+
+                if ($itemType === 'product') {
+                    $allocations = $this->allocateStockForInvoiceItem(
+                        $item,
+                        (int) $request->department_id
+                    );
+                    $grnCode = collect($allocations)
+                        ->pluck('grn_code')
+                        ->unique()
+                        ->implode(',');
+                }
+
+                $sellingPrice = $this->resolveUnitSellingPrice($item, $itemType, $allocations, $index);
+
+                $discount = $this->resolveApprovedDiscount(
+                    $item,
+                    $index,
+                    $sellingPrice,
+                    $request->user()->user_code,
+                    $invNo
+                );
+
+                $resolvedItems[] = [
+                    'source' => $item,
+                    'type' => $itemType,
+                    'qty' => $qty,
+                    'selling_price' => $sellingPrice,
+                    'discount' => $discount,
+                    'allocations' => $allocations,
+                    'grn_code' => $grnCode,
+                ];
 
                 $totalAmount += round($sellingPrice * $qty, 2);
                 $totalDiscount += round($discount * $qty, 2);
@@ -106,24 +171,16 @@ class InvoiceController extends Controller
                 'inv_by' => $request->user()->user_code,
             ]);
 
-            foreach ($request->items as $item) {
-                $itemType = $item['type'] ?? 'product';
-                $qty = (float) $item['qty'];
-                $sellingPrice = (float) $item['selling_price'];
-                $discount = (float) ($item['discount'] ?? 0);
-                $allocations = [];
-                $grnCode = 'SERVICE';
-
-                if ($itemType === 'product') {
-                    $allocations = $this->allocateStockForInvoiceItem(
-                        $item,
-                        (int) $request->department_id
-                    );
-                    $grnCode = collect($allocations)
-                        ->pluck('grn_code')
-                        ->unique()
-                        ->implode(',');
-                }
+            // V-10: persist from the RESOLVED values computed above. Stock was
+            // already allocated during resolution, so this loop only writes.
+            foreach ($resolvedItems as $resolved) {
+                $item = $resolved['source'];
+                $itemType = $resolved['type'];
+                $qty = $resolved['qty'];
+                $sellingPrice = $resolved['selling_price'];
+                $discount = $resolved['discount'];
+                $allocations = $resolved['allocations'];
+                $grnCode = $resolved['grn_code'];
 
                 $invoiceItem = InvoiceItem::create([
                     'inv_no' => $invNo,
@@ -206,6 +263,15 @@ class InvoiceController extends Controller
                 'credit_allocated' => $creditAllocated
             ], 201);
 
+        } catch (ValidationException $e) {
+            // V-10: resolveUnitSellingPrice() and resolveApprovedDiscount()
+            // reject tampered prices and unapproved discounts by throwing
+            // ValidationException. Roll the transaction back, then re-throw so
+            // the handler renders a 422 naming the offending line - the generic
+            // clause below would have turned it into an unhelpful 500.
+            DB::rollBack();
+
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
 
@@ -442,6 +508,28 @@ public function update(Request $request, $id)
             }
         }
 
+        // V-11: capture the financial state BEFORE it is zeroed. Cancellation
+        // overwrites the amounts in place, so without this snapshot the
+        // original value of the sale is unrecoverable - there is no way to tell
+        // a cancelled 500,000 LKR invoice from a cancelled 500 LKR one.
+        $priorState = [
+            'type'           => $invoice->type,
+            'payment_status' => $invoice->payment_status,
+            'total_amount'   => (float) $invoice->total_amount,
+            'total_discount' => (float) $invoice->total_discount,
+            'net_total'      => (float) $invoice->net_total,
+            'pay_amount'     => (float) $invoice->pay_amount,
+            'balance'        => (float) $invoice->balance,
+            'credit_allocated' => (float) $invoice->credit_allocated,
+            'items' => $invoice->items->map(fn ($i) => [
+                'product_code'  => $i->product_code,
+                'product_name'  => $i->product_name,
+                'qty'           => (float) $i->qty,
+                'selling_price' => (float) $i->selling_price,
+                'discount'      => (float) $i->discount,
+            ])->all(),
+        ];
+
         // Zero-out all invoice items
         foreach ($invoice->items as $item) {
             $item->selling_price      = 0;
@@ -486,6 +574,24 @@ public function update(Request $request, $id)
             'credit_paid'      => 0,
         ]);
 
+        // V-11: record who destroyed this revenue, from where, and what it was
+        // worth before they did. Rated critical: cancelling an invoice is how
+        // theft is concealed in a POS system - take the cash, void the sale,
+        // and the stock goes back on the shelf as if nothing happened.
+        AuditLogger::record(
+            action: 'invoice.cancelled',
+            description: sprintf(
+                'Invoice %s cancelled. Original net total %s LKR across %d line(s).',
+                $invoice->inv_no,
+                number_format($priorState['net_total'], 2),
+                count($priorState['items'])
+            ),
+            subject: ['invoice', $invoice->inv_no],
+            old: $priorState,
+            new: ['type' => 'cancel', 'net_total' => 0.0, 'reason' => $request->input('reason')],
+            severity: AuditLogger::SEVERITY_CRITICAL,
+        );
+
         DB::commit();
 
         return response()->json([
@@ -503,6 +609,158 @@ public function update(Request $request, $id)
         ], 500);
     }
 }
+
+    /**
+     * V-10: resolve the authoritative unit selling price for an invoice line.
+     *
+     * The client's `selling_price` is treated as advisory. It is compared
+     * against the catalogue and a mismatch is REJECTED rather than silently
+     * corrected, because a silent correction would let the cashier hand the
+     * customer a receipt showing one figure while the books record another,
+     * and would hide genuine price drift between the till and the catalogue.
+     *
+     * @param  array<int, array<string, mixed>>  $allocations  FIFO batches (products only)
+     *
+     * @throws \Illuminate\Validation\ValidationException
+     */
+    private function resolveUnitSellingPrice(array $item, string $itemType, array $allocations, int $index): float
+    {
+        $field = "items.$index.selling_price";
+        $submitted = round((float) ($item['selling_price'] ?? 0), 2);
+
+        if ($itemType === 'service') {
+            // Service lines are sent as product_code "SVC-<services.id>"
+            // (frontend: CreateInvoice.jsx:725).
+            $serviceId = null;
+            if (preg_match('/^SVC-(\d+)$/i', (string) ($item['product_code'] ?? ''), $m)) {
+                $serviceId = (int) $m[1];
+            }
+
+            $service = $serviceId ? Service::find($serviceId) : null;
+
+            if (! $service) {
+                throw ValidationException::withMessages([
+                    $field => 'This service is not in the catalogue, so its price cannot be verified.',
+                ]);
+            }
+
+            if (! $service->status) {
+                throw ValidationException::withMessages([
+                    $field => "The service \"{$service->name}\" is inactive and cannot be sold.",
+                ]);
+            }
+
+            $authoritative = round((float) $service->price, 2);
+        } else {
+            if (empty($allocations)) {
+                throw ValidationException::withMessages([
+                    $field => 'No stock batch could be allocated, so the price cannot be verified.',
+                ]);
+            }
+
+            // A product can be filled from several FIFO batches, each with its
+            // own selling price. The line carries one price, so use the
+            // quantity-weighted average of the batches actually allocated.
+            $qtyTotal = 0.0;
+            $valueTotal = 0.0;
+            foreach ($allocations as $allocation) {
+                $qtyTotal += (float) $allocation['qty'];
+                $valueTotal += (float) $allocation['qty'] * (float) $allocation['unit_selling_price'];
+            }
+
+            if ($qtyTotal <= 0) {
+                throw ValidationException::withMessages([
+                    $field => 'No stock batch could be allocated, so the price cannot be verified.',
+                ]);
+            }
+
+            $authoritative = round($valueTotal / $qtyTotal, 2);
+        }
+
+        // One cent of tolerance absorbs floating-point noise from the client.
+        if (abs($submitted - $authoritative) > 0.01) {
+            throw ValidationException::withMessages([
+                $field => sprintf(
+                    'Price mismatch for %s. The catalogue price is %s but %s was submitted. '
+                    .'To sell below the catalogue price, raise a discount request for approval.',
+                    $item['product_name'] ?? ($item['product_code'] ?? 'this item'),
+                    number_format($authoritative, 2),
+                    number_format($submitted, 2)
+                ),
+            ]);
+        }
+
+        return $authoritative;
+    }
+
+    /**
+     * V-10: accept a per-line discount only when an administrator approved it.
+     *
+     * The original code took `discount` straight from the request, which meant
+     * the entire DiscountRequest approval workflow - request, admin review,
+     * approve/reject, push notification - could be skipped by simply putting a
+     * number in the field. Any discount now has to be backed by an approved
+     * request that has not already been spent.
+     *
+     * The approval is matched on product_code and requester rather than on
+     * inv_no, because the frontend raises the request against a TEMPORARY
+     * invoice number before the invoice exists
+     * (DiscountRequestController::store:25 "allow temporary inv_no too").
+     * Matching on the requester keeps one cashier from spending another's
+     * approval, and consumed_at makes each approval single-use.
+     *
+     * @throws \Illuminate\Validation\ValidationException
+     */
+    private function resolveApprovedDiscount(array $item, int $index, float $unitPrice, string $userCode, string $invNo): float
+    {
+        $requested = round((float) ($item['discount'] ?? 0), 2);
+
+        if ($requested <= 0.0) {
+            return 0.0;
+        }
+
+        if ($requested > $unitPrice) {
+            throw ValidationException::withMessages([
+                "items.$index.discount" => 'A discount cannot exceed the unit price.',
+            ]);
+        }
+
+        $approval = DiscountRequest::where('product_code', $item['product_code'] ?? '')
+            ->where('status', 'approved')
+            ->where('requested_by', $userCode)
+            ->whereNull('consumed_at')
+            ->orderByDesc('approved_at')
+            ->lockForUpdate()
+            ->first();
+
+        if (! $approval) {
+            throw ValidationException::withMessages([
+                "items.$index.discount" => sprintf(
+                    'No approved discount is available for %s. Raise a discount request and have it approved first.',
+                    $item['product_name'] ?? ($item['product_code'] ?? 'this item')
+                ),
+            ]);
+        }
+
+        if ($requested > (float) $approval->requested_discount + 0.01) {
+            throw ValidationException::withMessages([
+                "items.$index.discount" => sprintf(
+                    'The approved discount for %s is %s; %s was requested.',
+                    $item['product_name'] ?? 'this item',
+                    number_format((float) $approval->requested_discount, 2),
+                    number_format($requested, 2)
+                ),
+            ]);
+        }
+
+        // Spend the approval so it cannot be replayed on another sale.
+        $approval->forceFill([
+            'consumed_at' => now(),
+            'consumed_inv_no' => $invNo,
+        ])->save();
+
+        return $requested;
+    }
 
     private function allocateStockForInvoiceItem(array $item, int $departmentId): array
     {
@@ -545,6 +803,10 @@ public function update(Request $request, $id)
                 'grn_code' => $batch->grn_code,
                 'qty' => round($deductQty, 3),
                 'unit_cost' => (float) $batch->actual_cost,
+                // V-10: the batch's own selling price is the authoritative
+                // figure for this allocation. Carried out of here so the
+                // caller never has to trust the client for it.
+                'unit_selling_price' => (float) $batch->selling_price,
             ];
 
             $remaining = round($remaining - $deductQty, 3);

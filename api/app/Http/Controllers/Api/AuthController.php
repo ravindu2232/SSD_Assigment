@@ -529,6 +529,13 @@ public function getAllUsers(Request $request)
                 'message' => $firstError
             ], 422);
 
+        } catch (ValidationException $e) {
+            // V-04: a validation failure is a 4xx, not a server fault. The
+            // generic catch below used to swallow it and return 500, which hid
+            // input-validation problems from clients and from monitoring.
+            // Re-throw so the exception handler renders the standard 422 with
+            // per-field messages.
+            throw $e;
         } catch (Exception $e) {
             Log::error('User update error: ' . $e->getMessage());
 

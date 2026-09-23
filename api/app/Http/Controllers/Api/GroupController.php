@@ -18,13 +18,17 @@ class GroupController extends Controller
 
     public function store(Request $request)
     {
-        $request->validate([
+        // V-04: was Group::create($request->all()), which mass-assigns every
+        // key in the payload regardless of what the rules below cover.
+        // Validation checks the listed keys; it does not filter the payload.
+        // Only validated() does that.
+        $validated = $request->validate([
             'group_name' => 'required|string|unique:groups,group_name',
             'description' => 'nullable|string',
             'status' => 'nullable|in:active,inactive'
         ]);
 
-        $group = Group::create($request->all());
+        $group = Group::create($validated);
 
         return response()->json([
             'success' => true,
@@ -47,13 +51,14 @@ class GroupController extends Controller
     {
         $group = Group::findOrFail($id);
 
-        $request->validate([
+        // V-04: see store() - $request->all() bypassed these rules entirely.
+        $validated = $request->validate([
             'group_name' => 'required|string|unique:groups,group_name,' . $group->id,
             'description' => 'nullable|string',
             'status' => 'nullable|in:active,inactive'
         ]);
 
-        $group->update($request->all());
+        $group->update($validated);
 
         return response()->json([
             'success' => true,

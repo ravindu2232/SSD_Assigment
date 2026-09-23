@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\DepartmentController;
 use App\Http\Controllers\Api\GroupController;
 use App\Http\Controllers\Api\ServiceController;
+use App\Http\Controllers\Api\AuditLogController;
 
 /*
 |--------------------------------------------------------------------------
@@ -162,6 +163,18 @@ Route::prefix('invoices')->group(function () {
         Route::post('/{id}/approve',     [DiscountRequestController::class, 'approve']);
         Route::post('/{id}/reject',      [DiscountRequestController::class, 'reject']);
         Route::post('/{id}/cancel',      [DiscountRequestController::class, 'cancel']);
+    });
+
+    // ------------------------------------------------------------------
+    // Security audit trail (V-11)
+    //
+    // Read-only, administrator-only. There is deliberately no write route:
+    // entries are created solely by App\Support\AuditLogger, and
+    // App\Models\AuditLog throws on update() and delete().
+    // ------------------------------------------------------------------
+    Route::middleware('admin')->prefix('audit-logs')->group(function () {
+        Route::get('/',        [AuditLogController::class, 'index']);
+        Route::get('/summary', [AuditLogController::class, 'summary']);
     });
 
     // Reports Routes

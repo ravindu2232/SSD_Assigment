@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\InvPara;
 use App\Models\Invoice;
 use App\Models\CreditTransaction;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -62,19 +63,43 @@ class CustomerController extends Controller
             $customerCode = 'CUS' . str_pad($invPara->customer_code, 4, '0', STR_PAD_LEFT);
             $invPara->increment('customer_code');
 
-            $customer = Customer::create([
-                'customer_code' => $customerCode,
-                'customer_name' => $request->customer_name,
-                'address' => $request->address,
-                'phone_no_01' => $request->phone_no_01,
-                'phone_no_02' => $request->phone_no_02,
-                'nic_no' => $request->nic_no,
-                // ✅ normalize department_id to int (prevents type mismatch issues)
-                'department_id' => $request->filled('department_id') ? (int) $request->department_id : null,
-                'credit_limit' => $request->credit_limit ?? 0,
+            $openingBalance = round((float) ($request->credit_balance ?? 0), 2);
+
+            // V-04: customer_code is no longer mass-assignable (it is absent
+            // from Customer::$fillable), so it is set by direct attribute
+            // assignment from the server-generated counter.
+            $customer = new Customer([
+                'customer_name'  => $request->customer_name,
+                'address'        => $request->address,
+                'phone_no_01'    => $request->phone_no_01,
+                'phone_no_02'    => $request->phone_no_02,
+                'nic_no'         => $request->nic_no,
+                // normalize department_id to int (prevents type mismatch issues)
+                'department_id'  => $request->filled('department_id') ? (int) $request->department_id : null,
+                'credit_limit'   => $request->credit_limit ?? 0,
                 'credit_enabled' => $request->credit_enabled ?? false,
-                'credit_balance' => $request->credit_balance ?? 0
+                'credit_balance' => $openingBalance,
             ]);
+            $customer->customer_code = $customerCode;
+            $customer->save();
+
+            // V-04/V-11: an opening balance is money owed, so it gets a ledger
+            // row like every other balance movement. Without this, a customer
+            // could be created carrying a debt that appears in no statement and
+            // has no recorded origin.
+            if ($openingBalance > 0) {
+                CreditTransaction::create([
+                    'customer_code'    => $customer->customer_code,
+                    'type'             => 'opening_balance',
+                    'amount'           => $openingBalance,
+                    'previous_balance' => 0,
+                    'new_balance'      => $openingBalance,
+                    'reference'        => 'OPEN-' . $customer->customer_code,
+                    'notes'            => 'Opening balance recorded at customer creation by '
+                                          . ($request->user()->user_code ?? 'system'),
+                    'transaction_date' => now()->toDateString(),
+                ]);
+            }
 
             // ✅ return with department so UI shows immediately after create
             $customer->load('department');
@@ -84,6 +109,13 @@ class CustomerController extends Controller
                 'data' => $customer,
                 'message' => 'Customer created successfully'
             ], 201);
+        } catch (ValidationException $e) {
+            // V-04: a validation failure is a 4xx, not a server fault. The
+            // generic catch below used to swallow it and return 500, which hid
+            // input-validation problems from clients and from monitoring.
+            // Re-throw so the exception handler renders the standard 422 with
+            // per-field messages.
+            throw $e;
         } catch (\Exception $e) {
             Log::error('Error creating customer: ' . $e->getMessage());
             Log::error('Stack trace: ' . $e->getTraceAsString());
@@ -133,7 +165,26 @@ class CustomerController extends Controller
                 ], 404);
             }
 
-            $request->validate([
+            // V-04. The rules below always existed, but the next line used to
+            // read:
+            //
+            //     $data = $request->all();
+            //     $customer->update($data);
+            //
+            // Validation CHECKS the listed keys; it does not FILTER the
+            // payload. Every other key in the request - including any column
+            // present in Customer::$fillable - was mass-assigned untouched.
+            // Two exploits were demonstrated against the original code:
+            //
+            //   PUT /customers/1 {"credit_balance":0}
+            //     erased 45,000 LKR of debt and wrote no ledger row.
+            //   PUT /customers/3 {"customer_code":"CUS-HIJACKED"}
+            //     rewrote the key that invoices and credit_transactions join
+            //     on, re-pointing the customer at another customer's history.
+            //
+            // Both are now closed: customer_code is no longer in $fillable,
+            // credit_balance is rejected here, and only $validated is assigned.
+            $validated = $request->validate([
                 'customer_name' => 'sometimes|string|max:255',
                 'address' => 'nullable|string',
                 'phone_no_01' => 'sometimes|string',
@@ -142,17 +193,25 @@ class CustomerController extends Controller
                 'department_id' => 'nullable|exists:departments,id',
                 'credit_limit' => 'nullable|numeric|min:0',
                 'credit_enabled' => 'boolean',
-                'credit_balance' => 'nullable|numeric|min:0'
+
+                // credit_balance is deliberately NOT accepted here. Money only
+                // moves through payCreditBalance() and adjustCreditBalance(),
+                // both of which write a CreditTransaction row. 'prohibited'
+                // makes the refusal explicit and visible to the caller rather
+                // than silently discarding the field.
+                'credit_balance' => 'prohibited',
+                'customer_code'  => 'prohibited',
+            ], [
+                'credit_balance.prohibited' => 'The credit balance cannot be changed here. Use the credit adjustment or credit payment endpoint, which records a ledger entry.',
+                'customer_code.prohibited'  => 'The customer code is permanent and cannot be changed.',
             ]);
 
-            $data = $request->all();
-
-            // ✅ normalize department_id to int
-            if ($request->has('department_id')) {
-                $data['department_id'] = $request->filled('department_id') ? (int) $request->department_id : null;
+            // normalize department_id to int
+            if (array_key_exists('department_id', $validated)) {
+                $validated['department_id'] = $request->filled('department_id') ? (int) $request->department_id : null;
             }
 
-            $customer->update($data);
+            $customer->update($validated);
 
             // ✅ return with department
             $customer->load('department');
@@ -162,6 +221,13 @@ class CustomerController extends Controller
                 'data' => $customer,
                 'message' => 'Customer updated successfully'
             ]);
+        } catch (ValidationException $e) {
+            // V-04: a validation failure is a 4xx, not a server fault. The
+            // generic catch below used to swallow it and return 500, which hid
+            // input-validation problems from clients and from monitoring.
+            // Re-throw so the exception handler renders the standard 422 with
+            // per-field messages.
+            throw $e;
         } catch (\Exception $e) {
             Log::error('Error updating customer: ' . $e->getMessage());
             Log::error('Stack trace: ' . $e->getTraceAsString());
@@ -310,6 +376,13 @@ class CustomerController extends Controller
                     'data' => $customer
                 ]);
             });
+        } catch (ValidationException $e) {
+            // V-04: a validation failure is a 4xx, not a server fault. The
+            // generic catch below used to swallow it and return 500, which hid
+            // input-validation problems from clients and from monitoring.
+            // Re-throw so the exception handler renders the standard 422 with
+            // per-field messages.
+            throw $e;
         } catch (\Exception $e) {
             Log::error('Error processing credit payment: ' . $e->getMessage());
             Log::error('Stack trace: ' . $e->getTraceAsString());
@@ -556,6 +629,13 @@ class CustomerController extends Controller
                     'payment_reference' => $creditTransaction->reference
                 ]
             ]);
+        } catch (ValidationException $e) {
+            // V-04: a validation failure is a 4xx, not a server fault. The
+            // generic catch below used to swallow it and return 500, which hid
+            // input-validation problems from clients and from monitoring.
+            // Re-throw so the exception handler renders the standard 422 with
+            // per-field messages.
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
             Log::error('Error processing credit payment: ' . $e->getMessage());
@@ -680,6 +760,13 @@ class CustomerController extends Controller
                     'data' => $customer
                 ]);
             });
+        } catch (ValidationException $e) {
+            // V-04: a validation failure is a 4xx, not a server fault. The
+            // generic catch below used to swallow it and return 500, which hid
+            // input-validation problems from clients and from monitoring.
+            // Re-throw so the exception handler renders the standard 422 with
+            // per-field messages.
+            throw $e;
         } catch (\Exception $e) {
             Log::error('Error adjusting credit balance: ' . $e->getMessage());
             Log::error('Stack trace: ' . $e->getTraceAsString());

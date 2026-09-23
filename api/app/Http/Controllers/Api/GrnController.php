@@ -4,6 +4,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Support\AuditLogger;
 use App\Models\Grn;
 use App\Models\GrnItem;
 use App\Models\InvPara;
@@ -460,6 +461,34 @@ class GrnController extends Controller
             if ($grn) {
                 $this->recalculateGrnTotals($grn);
             }
+
+            // V-11: a price change is a security event, not just an
+            // application event. Log::info goes to the noisy application log,
+            // which is rotated on volume and (per the hardened .env.example)
+            // now runs at LOG_LEVEL=warning in production - so this record
+            // would disappear exactly when it is needed. The audit entry below
+            // goes to the separate 90-day security channel and the audit_logs
+            // table, and names the operator and their IP.
+            //
+            // It matters because selling_price is now the authority the invoice
+            // endpoint resolves prices from (V-10): repricing a batch is the
+            // remaining way to move a sale price, so it has to be attributable.
+            AuditLogger::record(
+                action: 'grn.price.changed',
+                description: sprintf(
+                    'GRN %s / product %s: %s changed from %s to %s.%s',
+                    $request->grn_code,
+                    $request->product_code,
+                    $field,
+                    number_format($originalValue, 2),
+                    number_format($newValue, 2),
+                    $request->reason ? ' Reason: ' . $request->reason : ''
+                ),
+                subject: ['grn_item', $grnItem->id],
+                old: [$field => $originalValue, 'subtotal' => $originalSubtotal],
+                new: [$field => $newValue, 'subtotal' => (float) $grnItem->subtotal, 'reason' => $request->reason],
+                severity: AuditLogger::SEVERITY_WARNING,
+            );
 
             DB::commit();
 

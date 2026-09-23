@@ -17,7 +17,7 @@ class LabourController extends Controller
 
     public function store(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
             'labour_name' => 'required|string|max:255',
             'type' => 'required|string'
         ]);
@@ -26,11 +26,12 @@ class LabourController extends Controller
         $labourCode = 'LAB' . str_pad($invPara->labour_code, 4, '0', STR_PAD_LEFT);
         $invPara->increment('labour_code');
 
-        $labour = Labour::create([
-            'labour_code' => $labourCode,
-            'labour_name' => $request->labour_name,
-            'type' => $request->type
-        ]);
+        // V-04: build from the VALIDATED subset only, then set the
+        // server-generated business key by direct assignment - it is no
+        // longer mass-assignable (see Labour::$fillable).
+        $labour = new Labour($validated);
+        $labour->labour_code = $labourCode;
+        $labour->save();
 
         return response()->json(['success' => true, 'data' => $labour], 201);
     }
@@ -44,7 +45,17 @@ class LabourController extends Controller
     public function update(Request $request, $id)
     {
         $labour = Labour::findOrFail($id);
-        $labour->update($request->all());
+
+        // V-04: this was $labour->update($request->all()) with NO validation
+        // at all, so any caller could rewrite labour_code - the key invoice
+        // service lines join on. Validate, then assign only what was validated.
+        $validated = $request->validate([
+            'labour_name' => 'sometimes|required|string|max:255',
+            'type'        => 'sometimes|required|string',
+        ]);
+
+        $labour->update($validated);
+
         return response()->json(['success' => true, 'data' => $labour]);
     }
 
