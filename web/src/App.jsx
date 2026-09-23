@@ -9,6 +9,7 @@ import { Toaster } from "sonner";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import Layout from "./components/Layout";
 import Login from "./pages/Auth/Login";
+import GoogleCallback from "./pages/Auth/GoogleCallback";
 import Dashboard from "./pages/Dashboard/Dashboard";
 import Products from "./pages/Product/Products";
 import Stock from "./pages/Stock/Stock";
@@ -61,6 +62,17 @@ function App() {
         <div className="min-h-screen bg-background">
           <Routes>
             <Route path="/login" element={<Login />} />
+
+            {/*
+              Google OIDC redirect target. Public by necessity - the user has no
+              session yet - and it carries only a single-use authorization code
+              plus the opaque state value. The exchange, and every verification
+              check, happen on the backend.
+
+              The path must match GOOGLE_REDIRECT_URI and the redirect URI
+              registered on the Google OAuth client, exactly.
+            */}
+            <Route path="/auth/callback" element={<GoogleCallback />} />
             <Route
               path="/"
               element={

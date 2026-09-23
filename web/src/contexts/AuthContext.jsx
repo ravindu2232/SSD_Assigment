@@ -170,6 +170,22 @@ export const AuthProvider = ({ children }) => {
   };
 
   /**
+   * Adopt a session that was established by a flow other than the password
+   * form - currently Google OIDC.
+   *
+   * The token and user record have already been issued and verified by the
+   * BACKEND; this only stores them and updates React state. Nothing here
+   * decides who the user is, which is the whole point of V-16: the server is
+   * the authority, and the very next app boot re-confirms it through GET /me.
+   */
+  const adoptSession = (userData, token) => {
+    setAuthToken(token);
+    setUser(userData);
+    setUserState(userData);
+    tagPushAudience(userData);
+  };
+
+  /**
    * Re-fetch the user from the server.
    *
    * Useful after an administrator changes someone's role or department: the
@@ -195,6 +211,7 @@ export const AuthProvider = ({ children }) => {
     user,
     login,
     logout,
+    adoptSession,
     refreshUser,
     loading,
 
