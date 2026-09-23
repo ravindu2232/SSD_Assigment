@@ -31,7 +31,7 @@ class CustomerController extends Controller
             Log::error('Stack trace: ' . $e->getTraceAsString());
             return response()->json([
                 'success' => false,
-                'message' => 'Failed to fetch customers: ' . $e->getMessage()
+                'message' => 'Failed to fetch customers.' . (config('app.debug') ? ' ' . $e->getMessage() : '')
             ], 500);
         }
     }
@@ -89,7 +89,7 @@ class CustomerController extends Controller
             Log::error('Stack trace: ' . $e->getTraceAsString());
             return response()->json([
                 'success' => false,
-                'message' => 'Failed to create customer: ' . $e->getMessage()
+                'message' => 'Failed to create customer.' . (config('app.debug') ? ' ' . $e->getMessage() : '')
             ], 500);
         }
     }
@@ -116,7 +116,7 @@ class CustomerController extends Controller
             Log::error('Stack trace: ' . $e->getTraceAsString());
             return response()->json([
                 'success' => false,
-                'message' => 'Failed to fetch customer: ' . $e->getMessage()
+                'message' => 'Failed to fetch customer.' . (config('app.debug') ? ' ' . $e->getMessage() : '')
             ], 500);
         }
     }
@@ -167,7 +167,7 @@ class CustomerController extends Controller
             Log::error('Stack trace: ' . $e->getTraceAsString());
             return response()->json([
                 'success' => false,
-                'message' => 'Failed to update customer: ' . $e->getMessage()
+                'message' => 'Failed to update customer.' . (config('app.debug') ? ' ' . $e->getMessage() : '')
             ], 500);
         }
     }
@@ -441,7 +441,7 @@ class CustomerController extends Controller
 
             return response()->json([
                 'success' => false,
-                'message' => 'Failed to fetch credit invoices: ' . $e->getMessage()
+                'message' => 'Failed to fetch credit invoices.' . (config('app.debug') ? ' ' . $e->getMessage() : '')
             ], 500);
         }
     }
@@ -563,7 +563,7 @@ class CustomerController extends Controller
 
             return response()->json([
                 'success' => false,
-                'message' => 'Failed to process credit payment: ' . $e->getMessage()
+                'message' => 'Failed to process credit payment.' . (config('app.debug') ? ' ' . $e->getMessage() : '')
             ], 500);
         }
     }
@@ -612,7 +612,7 @@ class CustomerController extends Controller
 
             return response()->json([
                 'success' => false,
-                'message' => 'Failed to fetch payment history: ' . $e->getMessage()
+                'message' => 'Failed to fetch payment history.' . (config('app.debug') ? ' ' . $e->getMessage() : '')
             ], 500);
         }
     }

@@ -284,6 +284,50 @@ class DiscountRequestController extends Controller
     }
 
     // Get pending requests count (for notification)
+    /**
+     * Show a single discount request.
+     *
+     * V-07: routes/api.php pointed GET /discount-requests/{id} at this method,
+     * but it was never written - every call raised BadMethodCallException and
+     * returned a stack trace. Implemented here rather than deleting the route,
+     * because the frontend links to individual requests.
+     *
+     * The ownership rule mirrors index() and cancel(): an employee may only
+     * see their own requests, an administrator may see all. A request that
+     * exists but belongs to someone else returns 404 rather than 403, so the
+     * endpoint cannot be used to enumerate which request ids exist.
+     */
+    public function show(Request $request, $id)
+    {
+        try {
+            if (!is_numeric($id) || $id <= 0) {
+                return response()->json(['success' => false, 'message' => 'Invalid discount request ID.'], 400);
+            }
+
+            $query = DiscountRequest::with(['requestedByUser', 'approvedByUser', 'product', 'invoice']);
+
+            if ($request->user()->role === 'employee') {
+                $query->where('requested_by', $request->user()->user_code);
+            }
+
+            $discountRequest = $query->find($id);
+
+            if (!$discountRequest) {
+                return response()->json(['success' => false, 'message' => 'Discount request not found.'], 404);
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Discount request retrieved.',
+                'data'    => $discountRequest,
+            ]);
+        } catch (Exception $e) {
+            Log::error('Discount request retrieval error: ' . $e->getMessage(), ['id' => $id, 'user_id' => $request->user()->id]);
+
+            return response()->json(['success' => false, 'message' => 'Failed to retrieve discount request.'], 500);
+        }
+    }
+
     public function pendingCount(Request $request)
     {
         try {

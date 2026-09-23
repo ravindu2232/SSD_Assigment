@@ -685,7 +685,7 @@ class GrnController extends Controller
                     $results[] = ['index' => $index, 'success' => true, 'grn_code' => $adjustment['grn_code'], 'product_code' => $adjustment['product_code'], 'original_qty' => $originalQty, 'new_qty' => $newQty, 'message' => 'Adjusted successfully'];
 
                 } catch (\Exception $e) {
-                    $failed[] = ['index' => $index, 'success' => false, 'grn_code' => $adjustment['grn_code'] ?? 'unknown', 'product_code' => $adjustment['product_code'] ?? 'unknown', 'error' => $e->getMessage()];
+                    $failed[] = ['index' => $index, 'success' => false, 'grn_code' => $adjustment['grn_code'] ?? 'unknown', 'product_code' => $adjustment['product_code'] ?? 'unknown', 'error' => config('app.debug') ? $e->getMessage() : 'Internal server error'];
                 }
             }
 

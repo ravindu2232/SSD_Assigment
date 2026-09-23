@@ -212,7 +212,7 @@ class InvoiceController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Failed to create invoice',
-                'error' => $e->getMessage(),
+                'error' => config('app.debug') ? $e->getMessage() : 'Internal server error',
             ], 500);
         }
     }
@@ -499,7 +499,7 @@ public function update(Request $request, $id)
         return response()->json([
             'success' => false,
             'message' => 'Failed to cancel invoice.',
-            'error'   => $e->getMessage(),
+            'error'   => config('app.debug') ? $e->getMessage() : 'Internal server error',
         ], 500);
     }
 }

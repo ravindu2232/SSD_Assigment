@@ -161,11 +161,11 @@ Route::prefix('invoices')->group(function () {
         Route::get('/{id}',              [DiscountRequestController::class, 'show']);
         Route::post('/{id}/approve',     [DiscountRequestController::class, 'approve']);
         Route::post('/{id}/reject',      [DiscountRequestController::class, 'reject']);
+        Route::post('/{id}/cancel',      [DiscountRequestController::class, 'cancel']);
     });
 
     // Reports Routes
     Route::prefix('reports')->group(function () {
-        Route::get('/carts',             [ReportController::class, 'cartsReport']);
         Route::get('/products',          [ReportController::class, 'productsReport']);
         Route::get('/grn',               [ReportController::class, 'grnReport']);
         Route::get('/invoices',          [ReportController::class, 'invoicesReport']);

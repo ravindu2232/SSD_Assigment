@@ -10,41 +10,12 @@ use App\Models\Grn;
 use App\Models\GrnItem;
 use App\Models\Customer;
 use App\Models\Product;
-use App\Models\Cart;
 use App\Models\Department;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class ReportController extends Controller
 {
-    // Carts Report
-    public function cartsReport(Request $request)
-    {
-        $query = Cart::with(['customer', 'items'])
-            ->whereBetween('created_at', [$request->from_date, $request->to_date]);
-
-        if ($request->customer_code) {
-            $query->where('customer_code', $request->customer_code);
-        }
-
-        $carts = $query->get()->map(function($cart) {
-            return [
-                'id' => $cart->id,
-                'customer_name' => $cart->customer?->customer_name,
-                'items_count' => $cart->items->count(),
-                'total_amount' => $cart->items->sum('total'),
-                'status' => $cart->status,
-                'created_at' => $cart->created_at
-            ];
-        });
-
-        return response()->json([
-            'success' => true,
-            'data' => ['carts' => $carts]
-        ]);
-    }
-
-    // Products Sales Report
     public function productsReport(Request $request)
     {
         $query = InvoiceItem::with('product')
