@@ -43,6 +43,15 @@ class GrnController extends Controller
 
             $grns = $query->get();
 
+            // V-20: cost and margin are hidden by default on the model. Reveal
+            // them only for an administrator. Without this the list endpoint
+            // handed every cashier total_cost and total_profit for every goods
+            // receipt, plus stock_price and actual_cost on each line.
+            $grns->each(function ($grn) use ($request) {
+                $grn->revealCostTo($request->user());
+                $grn->items->each->revealCostTo($request->user());
+            });
+
             return response()->json([
                 'success' => true,
                 'data'    => $grns,
@@ -211,6 +220,10 @@ class GrnController extends Controller
                 return response()->json(['success' => false, 'message' => 'GRN not found'], 404);
             }
 
+            // V-20: see index(). Cost is revealed only to an administrator.
+            $grn->revealCostTo($request->user());
+            $grn->items->each->revealCostTo($request->user());
+
             return response()->json(['success' => true, 'data' => $grn, 'message' => 'GRN retrieved successfully']);
 
         } catch (\Exception $e) {
@@ -222,7 +235,7 @@ class GrnController extends Controller
     // =========================================================================
     //  GET BY CODE
     // =========================================================================
-    public function getByCode($grnCode)
+    public function getByCode(Request $request, $grnCode)
     {
         try {
             $grn = Grn::with(['items', 'createdBy', 'department'])
@@ -232,6 +245,10 @@ class GrnController extends Controller
             if (!$grn) {
                 return response()->json(['success' => false, 'message' => 'GRN not found'], 404);
             }
+
+            // V-20: see index(). Cost is revealed only to an administrator.
+            $grn->revealCostTo($request->user());
+            $grn->items->each->revealCostTo($request->user());
 
             return response()->json(['success' => true, 'data' => $grn, 'message' => 'GRN retrieved successfully']);
 
@@ -247,6 +264,9 @@ class GrnController extends Controller
     public function getAvailableStock(Request $request)
     {
         try {
+            // V-20: one decision, taken once, used throughout this payload.
+            $showCost = GrnItem::costFieldsVisibleTo($request->user());
+
             $query = GrnItem::with(['grn.department'])
                 ->select(['id', 'grn_code', 'product_code', 'product_name', 'date', 'stock_price', 'selling_price', 'main_branch_price', 'discount1', 'discount2', 'discount3', 'discount4', 'actual_cost', 'discount_price', 'qty', 'status'])
                 ->where('status', 'on')
@@ -262,8 +282,8 @@ class GrnController extends Controller
 
             $stock = $query->get()
                 ->groupBy('product_code')
-                ->map(function ($items, $productCode) {
-                    $itemsWithFinalPrice = $items->map(function ($item) {
+                ->map(function ($items, $productCode) use ($showCost) {
+                    $itemsWithFinalPrice = $items->map(function ($item) use ($showCost) {
                         $item->final_price = $this->calculateFinalPrice($item->main_branch_price, $item->discount1, $item->discount2, $item->discount3, $item->discount4);
                         return $item;
                     });
@@ -272,23 +292,29 @@ class GrnController extends Controller
                         'product_code' => $productCode,
                         'product_name' => $items->first()->product_name,
                         'total_qty'    => $items->sum('qty'),
-                        'actual_cost'  => $items->first()->actual_cost,
+                        ...($showCost ? ['actual_cost' => $items->first()->actual_cost] : []),
                         'batches'      => $itemsWithFinalPrice->map(fn($i) => [
                             'id'                => $i->id,
                             'grn_code'          => $i->grn_code,
                             'department_id'     => $i->grn->department_id    ?? null,
                             'department_name'   => $i->grn->department->department_name ?? null,
                             'date'              => $i->date,
-                            'stock_price'       => $i->stock_price,
                             'selling_price'     => $i->selling_price,
-                            'main_branch_price' => $i->main_branch_price,
-                            'discount1'         => $i->discount1,
-                            'discount2'         => $i->discount2,
-                            'discount3'         => $i->discount3,
-                            'discount4'         => $i->discount4,
-                            'actual_cost'       => $i->actual_cost,
-                            'discount_price'    => $i->discount_price,
                             'final_price'       => $i->final_price,
+                            // V-20: stock_price, main_branch_price, the
+                            // discount ladder, actual_cost and discount_price
+                            // are supplier terms. A cashier needs what the
+                            // CUSTOMER pays, not what the shop paid.
+                            ...($showCost ? [
+                                'stock_price'       => $i->stock_price,
+                                'main_branch_price' => $i->main_branch_price,
+                                'discount1'         => $i->discount1,
+                                'discount2'         => $i->discount2,
+                                'discount3'         => $i->discount3,
+                                'discount4'         => $i->discount4,
+                                'actual_cost'       => $i->actual_cost,
+                                'discount_price'    => $i->discount_price,
+                            ] : []),
                             'qty'               => $i->qty,
                             'status'            => $i->status,
                         ]),
@@ -310,6 +336,9 @@ class GrnController extends Controller
     public function getProductBatches(Request $request, $productCode)
     {
         try {
+            // V-20: one decision, taken once, used throughout this payload.
+            $showCost = GrnItem::costFieldsVisibleTo($request->user());
+
             $query = GrnItem::with('grn.department')
                 ->select(['id', 'grn_code', 'product_code', 'product_name', 'date', 'stock_price', 'selling_price', 'main_branch_price', 'discount1', 'discount2', 'discount3', 'discount4', 'actual_cost', 'discount_price', 'qty', 'status'])
                 ->where('product_code', $productCode)
@@ -330,7 +359,7 @@ class GrnController extends Controller
                 return response()->json(['success' => false, 'message' => 'No available batches found for this product'], 404);
             }
 
-            $batchesWithFinalPrice = $batches->map(function ($b) {
+            $batchesWithFinalPrice = $batches->map(function ($b) use ($showCost) {
                 $b->final_price = $this->calculateFinalPrice($b->main_branch_price, $b->discount1, $b->discount2, $b->discount3, $b->discount4);
                 return $b;
             });
@@ -345,15 +374,20 @@ class GrnController extends Controller
                         'id'                => $b->id,
                         'grn_code'          => $b->grn_code,
                         'date'              => $b->date,
-                        'stock_price'       => $b->stock_price,
                         'selling_price'     => $b->selling_price,
-                        'main_branch_price' => $b->main_branch_price,
-                        'discount1'         => $b->discount1,
-                        'discount2'         => $b->discount2,
-                        'discount3'         => $b->discount3,
-                        'discount4'         => $b->discount4,
-                        'actual_cost'       => $b->actual_cost,
-                        'discount_price'    => $b->discount_price,
+                        // V-20: supplier terms, administrators only.
+                        ...($showCost ? [
+                            'stock_price'       => $b->stock_price,
+                            'main_branch_price' => $b->main_branch_price,
+                            'discount1'         => $b->discount1,
+                            'discount2'         => $b->discount2,
+                            'discount3'         => $b->discount3,
+                            'discount4'         => $b->discount4,
+                        ] : []),
+                        ...($showCost ? [
+                            'actual_cost'    => $b->actual_cost,
+                            'discount_price' => $b->discount_price,
+                        ] : []),
                         'final_price'       => $b->final_price,
                         'qty'               => $b->qty,
                         'department_id'     => $b->grn->department_id ?? null,

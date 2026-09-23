@@ -40,6 +40,13 @@ abstract class SecurityTestCase extends TestCase
     protected Invoice $colomboInvoice;
     protected Invoice $kandyInvoice;
 
+    /**
+     * Exposed because MySQL's AUTO_INCREMENT is NOT transactional: RefreshDatabase
+     * rolls each test back, but the counter keeps climbing, so the fixture's id is
+     * 1 only in the first test of a run. Tests must build URLs from the real id.
+     */
+    protected Grn $colomboGrn;
+
     /** Catalogue price of the seeded product, in LKR. */
     protected const CATALOGUE_PRICE = 32000.00;
 
@@ -79,7 +86,7 @@ abstract class SecurityTestCase extends TestCase
             'type' => 'tire',
         ]);
 
-        Grn::create([
+        $this->colomboGrn = Grn::create([
             'grn_code' => 'GRN0001',
             'grn_date' => now()->toDateString(),
             'department_id' => $this->colombo->id,
