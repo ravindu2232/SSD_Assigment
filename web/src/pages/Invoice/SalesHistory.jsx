@@ -14,6 +14,7 @@ import { SummaryCards } from "../../components/sales-report/SummaryCards";
 import { InvoiceTable } from "../../components/sales-report/InvoiceTable";
 import { BreakdownCharts } from "../../components/sales-report/BreakdownCharts";
 import { InvoiceDetailsDialog } from "../../components/sales-report/InvoiceDetailsDialog";
+import { escapeHtml } from "@/lib/escapeHtml";
 
 // Search Types
 const SEARCH_TYPES = [
@@ -513,17 +514,20 @@ export default function SalesReport() {
   const printThermalReceipt = (invoice) => {
     try {
       // Get department details - now from invoice.department
-      const departmentName =
-        invoice.department?.department_name || "Main Department";
-      const departmentAddress = invoice.department?.department_address || "";
-      const departmentContact = invoice.department?.department_contact || "";
+      // V-13: escaped at the single point where API data enters the
+      // print template, which is handed to document.write() below.
+      const departmentName = escapeHtml(
+        invoice.department?.department_name || "Main Department"
+      );
+      const departmentAddress = escapeHtml(invoice.department?.department_address || "");
+      const departmentContact = escapeHtml(invoice.department?.department_contact || "");
 
       // Customer details - now from invoice.customer (could be null)
-      const customerName = invoice.customer?.customer_name || "Cash Sale";
-      const customerPhone = invoice.customer?.phone_no_01 || "";
+      const customerName = escapeHtml(invoice.customer?.customer_name || "Cash Sale");
+      const customerPhone = escapeHtml(invoice.customer?.phone_no_01 || "");
 
       // Invoice details
-      const invoiceNo = invoice.inv_no || "N/A";
+      const invoiceNo = escapeHtml(invoice.inv_no || "N/A");
       const invoiceDate =
         invoice.inv_date || new Date().toISOString().split("T")[0];
       const invBy =
@@ -595,10 +599,13 @@ export default function SalesReport() {
       }
 
       // Helper function to clean product name
+      // V-13: stripped the parenthesised suffix but never escaped, so a
+      // product name imported from a spreadsheet went straight into
+      // document.write(). Now escapes as well.
       const cleanProductName = (productName) => {
         if (!productName) return "";
-        // Remove everything inside parentheses including the parentheses
-        return productName.replace(/\s*\([^)]*\)/g, "").trim();
+
+        return escapeHtml(String(productName).replace(/\s*\([^)]*\)/g, "").trim());
       };
 
       // Build receipt HTML
@@ -844,7 +851,7 @@ export default function SalesReport() {
   <div class="info center">
     <div>Invoice: ${invoiceNo}</div>
     <div>${dateTime}</div>
-    <div>Cashier: ${invBy}</div>
+    <div>Cashier: ${escapeHtml(invBy)}</div>
   </div>
 
   ${
@@ -1008,6 +1015,10 @@ export default function SalesReport() {
         return;
       }
 
+      // V-13: safe by construction - every value interpolated into this
+      // template is escaped with escapeHtml() from @/lib/escapeHtml. The lint
+      // rule stays enabled so a NEW unescaped sink cannot be added silently.
+      // eslint-disable-next-line no-restricted-syntax
       printWindow.document.write(receiptHTML);
       printWindow.document.close();
 
@@ -1036,9 +1047,12 @@ export default function SalesReport() {
         (d) => d.id === parseInt(filters.departmentFilter)
       );
 
-      const departmentName =
-        currentDepartment?.department_name || "All Departments";
-      const departmentAddress = currentDepartment?.department_address || "";
+      // V-13: escaped at the single point where API data enters the
+      // print template, which is handed to document.write() below.
+      const departmentName = escapeHtml(
+        currentDepartment?.department_name || "All Departments"
+      );
+      const departmentAddress = escapeHtml(currentDepartment?.department_address || "");
 
       // Build report receipt HTML
       const reportHTML = `
@@ -1285,6 +1299,10 @@ export default function SalesReport() {
         return;
       }
 
+      // V-13: safe by construction - every value interpolated into this
+      // template is escaped with escapeHtml() from @/lib/escapeHtml. The lint
+      // rule stays enabled so a NEW unescaped sink cannot be added silently.
+      // eslint-disable-next-line no-restricted-syntax
       printWindow.document.write(reportHTML);
       printWindow.document.close();
 
@@ -1342,13 +1360,14 @@ const viewInvoiceDetails = async (invoiceNo) => {
     
     if (existingInvoice) {
       // Use the invoice from our list (which has department data)
-      console.log("Using existing invoice from list:", existingInvoice);
+
       setSelectedInvoice(existingInvoice);
       setIsDialogOpen(true);
     } else {
       // Fallback: fetch the single invoice if not found in list
       const response = await api.get(`/invoices/invoice-no/${invoiceNo}`);
-      console.log("Fetched single invoice:", response.data.data);
+      // V-16: removed - this printed a complete invoice, including the
+      // customer name and phone number and every line price, to the console.
       setSelectedInvoice(response.data.data);
       setIsDialogOpen(true);
     }

@@ -41,7 +41,7 @@ export default function BinCard() {
   const fetchDepartments = async () => {
     try {
       const res = await api.get("/departments");
-      console.log("Departments API response:", res.data);
+
       setDepartments(res.data.data || []);
     } catch (error) {
       console.error("Error fetching departments:", error);
@@ -361,7 +361,7 @@ const processGrns = (grns, productCode) => {
   };
 
   const handleProductSelect = (product) => {
-    console.log("Product selected:", product);
+
     setSelectedProduct(product);
   };
 

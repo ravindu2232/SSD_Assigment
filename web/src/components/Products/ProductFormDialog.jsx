@@ -321,6 +321,10 @@ const sapStyles = `
 if (typeof document !== "undefined" && !document.getElementById("sap-styles")) {
   const styleEl = document.createElement("style");
   styleEl.id = "sap-styles";
-  styleEl.innerHTML = sapStyles;
+  // V-13: was styleEl.innerHTML = sapStyles. sapStyles is a static string
+  // in this file so it was not exploitable, but an innerHTML assignment is
+  // the pattern the lint gate now forbids, and textContent is both correct
+  // and cheaper for a <style> element.
+  styleEl.textContent = sapStyles;
   document.head.appendChild(styleEl);
 }

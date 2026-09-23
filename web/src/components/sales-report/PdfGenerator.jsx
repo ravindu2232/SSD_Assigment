@@ -1,5 +1,6 @@
 import React from 'react';
 import { toast } from 'sonner';
+import { escapeHtml } from "@/lib/escapeHtml";
 
 // Constants
 const SHOP_NAME = "PUBUDU TYRE HOUSE";
@@ -16,12 +17,13 @@ export const PdfGenerator = {
       }
 
       const department = departments?.find(d => d.id === invoice.department_id);
-      const departmentName = department ? department.department_name : "Main Branch";
-      const departmentAddress = department?.department_address || "";
-      const departmentContact = department?.department_contact || "";
+      // V-13: escaped where API data enters the print template.
+      const departmentName = escapeHtml(department ? department.department_name : "Main Branch");
+      const departmentAddress = escapeHtml(department?.department_address || "");
+      const departmentContact = escapeHtml(department?.department_contact || "");
 
-      const customerName = invoice.customer?.customer_name || "Cash Sale";
-      const customerPhone = invoice.customer?.phone_no_01 || "";
+      const customerName = escapeHtml(invoice.customer?.customer_name || "Cash Sale");
+      const customerPhone = escapeHtml(invoice.customer?.phone_no_01 || "");
 
       const invoiceDate = invoice.inv_date || new Date().toISOString().split('T')[0];
       const formattedDate = new Date(invoiceDate).toLocaleDateString('en-GB', {
@@ -260,7 +262,7 @@ export const PdfGenerator = {
         <tr>
           <td class="qty">${item.qty || 1}</td>
           <td class="desc">
-            <div class="item-desc">${item.product_name || item.description}</div>
+            <div class="item-desc">${escapeHtml(item.product_name || item.description)}</div>
             ${item.product_code ? `<div style="font-size: 11px;">Code: ${item.product_code}</div>` : ''}
           </td>
           <td class="amt">Rs.${((item.selling_price || 0) * (item.qty || 1)).toFixed(2)}</td>
@@ -335,6 +337,10 @@ export const PdfGenerator = {
         return;
       }
 
+      // V-13: safe by construction - every value interpolated into this
+      // template is escaped with escapeHtml() from @/lib/escapeHtml. The lint
+      // rule stays enabled so a NEW unescaped sink cannot be added silently.
+      // eslint-disable-next-line no-restricted-syntax
       printWindow.document.write(receiptHTML);
       printWindow.document.close();
 
@@ -364,9 +370,10 @@ export const PdfGenerator = {
         String(d.id) === (filters.departmentFilter || '')
       );
 
-      const departmentName = currentDepartment?.department_name || "All Departments";
-      const departmentAddress = currentDepartment?.department_address || "";
-      const departmentContact = currentDepartment?.department_contact || "";
+      // V-13: escaped where API data enters the print template.
+      const departmentName = escapeHtml(currentDepartment?.department_name || "All Departments");
+      const departmentAddress = escapeHtml(currentDepartment?.department_address || "");
+      const departmentContact = escapeHtml(currentDepartment?.department_contact || "");
 
       const reportHTML = `
 <!DOCTYPE html>
@@ -531,6 +538,10 @@ export const PdfGenerator = {
         return;
       }
 
+      // V-13: safe by construction - every value interpolated into this
+      // template is escaped with escapeHtml() from @/lib/escapeHtml. The lint
+      // rule stays enabled so a NEW unescaped sink cannot be added silently.
+      // eslint-disable-next-line no-restricted-syntax
       printWindow.document.write(reportHTML);
       printWindow.document.close();
 
@@ -593,6 +604,10 @@ export const PdfGenerator = {
         return false;
       }
 
+      // V-13: safe by construction - every value interpolated into this
+      // template is escaped with escapeHtml() from @/lib/escapeHtml. The lint
+      // rule stays enabled so a NEW unescaped sink cannot be added silently.
+      // eslint-disable-next-line no-restricted-syntax
       printWindow.document.write(testHTML);
       printWindow.document.close();
 

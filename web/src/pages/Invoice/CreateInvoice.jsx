@@ -59,6 +59,7 @@ import ReceiptSettingsDialog from "../../components/CreateInvoice/ReceiptSetting
 import CustomerDepartmentDialog from "../../components/CreateInvoice/CustomerDepartmentDialog";
 import PaymentDetailsDialog from "../../components/CreateInvoice/PaymentDetailsDialog";
 import ServicesManagerDialog from "../../components/CreateInvoice/ServicesManagerDialog";
+import { escapeHtml } from "@/lib/escapeHtml";
 
 // Constants
 const DRAFT_KEY = "invoice_drafts_v2";
@@ -1252,16 +1253,24 @@ const printThermalReceipt = (invoiceData = null) => {
       (d) => String(d.id) === departmentId
     );
 
-    const departmentName =
-      currentDepartment?.department_name || "Main Department";
-    const departmentAddress = currentDepartment?.department_address || "";
-    const departmentContact = currentDepartment?.department_contact || "";
+    // V-13: every one of these is interpolated into the receipt template below,
+    // which is handed to document.write() at the bottom of this function. They
+    // all originate from the API or from an operator-typed form field, so they
+    // are escaped here, at the single point where they enter the template,
+    // rather than at each of the dozen `${...}` sites - which is how the
+    // original code came to have no escaping at all.
+    const departmentName = escapeHtml(
+      currentDepartment?.department_name || "Main Department"
+    );
+    const departmentAddress = escapeHtml(currentDepartment?.department_address || "");
+    const departmentContact = escapeHtml(currentDepartment?.department_contact || "");
 
-    const customerName =
-      selectedCustomerDetails?.customer_name || "Cash Sale";
-    const customerPhone = selectedCustomerDetails?.phone_no_01 || "";
+    const customerName = escapeHtml(
+      selectedCustomerDetails?.customer_name || "Cash Sale"
+    );
+    const customerPhone = escapeHtml(selectedCustomerDetails?.phone_no_01 || "");
 
-    const creatorName = currentUser?.full_name || "System User";
+    const creatorName = escapeHtml(currentUser?.full_name || "System User");
 
     const totalAmountCalc = cart.reduce(
       (s, i) => s + Number(i.selling_price || 0) * Number(i.qty || 0),
@@ -1296,17 +1305,28 @@ const printThermalReceipt = (invoiceData = null) => {
     }
 
     // Helper function to clean product name (remove parentheses and content)
+    //
+    // V-13: this function used to end with a bare `return productName` - the
+    // .replace() its own comment describes had been deleted at some point, so
+    // it was a no-op that merely looked like a sanitiser. That made it the most
+    // dangerous line in the file: a reviewer seeing cleanProductName(...) at the
+    // interpolation site would reasonably assume the value had been handled.
+    //
+    // It now does both jobs: strips the parenthesised suffix as intended, and
+    // HTML-escapes the result, because a product name imported from a
+    // spreadsheet is attacker-controlled data heading straight into
+    // document.write().
     const cleanProductName = (productName) => {
       if (!productName) return "";
-      // Remove everything inside parentheses including the parentheses
-      return productName
+
+      return escapeHtml(String(productName).replace(/\s*\([^)]*\)/g, "").trim());
     };
 
     const receiptHTML = `
 <!DOCTYPE html>
 <html>
 <head>
-  <title>Receipt - ${invoiceNo}</title>
+  <title>Receipt - ${escapeHtml(invoiceNo)}</title>
 
   <style>
     @media print {
@@ -1586,7 +1606,7 @@ const printThermalReceipt = (invoiceData = null) => {
   </div>
 
   <div class="info center">
-    <div>Invoice: ${invoiceNo}</div>
+    <div>Invoice: ${escapeHtml(invoiceNo)}</div>
     <div>${dateTime}</div>
   </div>
 
@@ -1722,14 +1742,14 @@ const printThermalReceipt = (invoiceData = null) => {
       ? `
   <div class="custom-note">
     <div>CUSTOMER NOTE:</div>
-    <div>${note}</div>
+    <div>${escapeHtml(note)}</div>
   </div>
   `
       : ""
   }
 
   <div class="barcode">
-    *${invoiceNo.replace(/-/g, "")}*
+    *${escapeHtml(invoiceNo.replace(/-/g, ""))}*
   </div>
 
   <div class="footer">
@@ -1748,6 +1768,10 @@ const printThermalReceipt = (invoiceData = null) => {
       return;
     }
 
+    // V-13: safe by construction - every value interpolated into this
+    // template is escaped with escapeHtml() from @/lib/escapeHtml. The lint
+    // rule stays enabled so a NEW unescaped sink cannot be added silently.
+    // eslint-disable-next-line no-restricted-syntax
     printWindow.document.write(receiptHTML);
     printWindow.document.close();
 

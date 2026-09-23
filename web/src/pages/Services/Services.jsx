@@ -24,6 +24,7 @@ import api from "@/lib/api";
 import { toast } from "sonner";
 import * as XLSX from "xlsx";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { validateSpreadsheetFile } from "@/lib/validateUpload";
 
 const emptyForm = {
   name: "",
@@ -323,17 +324,17 @@ export default function Services() {
   };
 
   // Import functions
-  const handleFileUpload = (event) => {
+  // V-17: this checked the extension and nothing else - no size limit, so a
+  // multi-gigabyte file renamed to .xlsx went straight into XLSX.read(), and no
+  // signature check, so any bytes at all could reach the parser.
+  const handleFileUpload = async (event) => {
     const file = event.target.files[0];
     if (!file) return;
 
-    const validExtensions = [".xlsx", ".xls", ".csv"];
-    const fileExtension = file.name
-      .substring(file.name.lastIndexOf("."))
-      .toLowerCase();
-
-    if (!validExtensions.includes(fileExtension)) {
-      toast.error("Please upload an Excel file (.xlsx, .xls, .csv)");
+    const check = await validateSpreadsheetFile(file);
+    if (!check.ok) {
+      toast.error(check.error);
+      event.target.value = "";
       return;
     }
 

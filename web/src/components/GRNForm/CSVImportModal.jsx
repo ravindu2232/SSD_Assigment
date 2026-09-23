@@ -9,6 +9,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { toast } from "sonner";
+import { validateSpreadsheetFile } from "@/lib/validateUpload";
 
 // CSV columns expected in the import file
 const TEMPLATE_HEADERS = [
@@ -96,8 +97,21 @@ export function CSVImportModal({
   };
 
   // ── Process uploaded file ───────────────────────────────────────────────────
-  const processFile = (f) => {
+  // V-17: the accept=".csv" attribute on the input and the extension test in
+  // handleDrop were the only checks - neither limits size, and both are
+  // bypassed by renaming a file. A CSV is read with readAsText rather than by
+  // SheetJS, so the parser CVEs do not apply here, but an unbounded read still
+  // locks up the till, and the parsed cell values flow into the receipt
+  // template (V-13).
+  const processFile = async (f) => {
     if (!f) return;
+
+    const check = await validateSpreadsheetFile(f, { allowedExtensions: ["csv"] });
+    if (!check.ok) {
+      toast.error(check.error);
+      return;
+    }
+
     setFile(f);
     setParsed(null);
     setShowAllErrors(false);

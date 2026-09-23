@@ -153,10 +153,18 @@ function App() {
                 </ProtectedRoute>
               }
             />
+            {/*
+              V-16: adminOnly was missing here. The sidebar showed "Profit" only
+              to administrators (Layout.jsx:64), so it LOOKED restricted, but any
+              logged-in cashier could reach the full profit-and-margin report by
+              typing /sales/profit into the address bar. Every other
+              financially sensitive route already carried adminOnly; this one was
+              simply overlooked.
+            */}
             <Route
               path="/sales/profit"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute adminOnly={true}>
                   <Layout>
                     <ProfitReport />
                   </Layout>

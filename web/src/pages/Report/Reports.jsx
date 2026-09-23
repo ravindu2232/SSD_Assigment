@@ -90,7 +90,9 @@ export default function ReportsDashboard() {
       const userData = localStorage.getItem("user");
       if (userData) {
         const user = JSON.parse(userData);
-        console.log("Loaded user from localStorage in ReportsDashboard:", user);
+        // V-16: removed - this printed the entire user record (id, user_code,
+        // username, full_name, role, department_id) to the console of a shared
+        // shop terminal on every visit to the reports page.
         
         setCurrentUser({
           id: user.id || 0,
@@ -104,7 +106,7 @@ export default function ReportsDashboard() {
         // Set department lock based on role
         if (user.role === "employee") {
           setIsDepartmentLocked(true);
-          console.log("ReportsDashboard: User is employee, department locked to:", user.department_id);
+
           
           // Auto-set department filter for employees to their department
           if (user.department_id) {
@@ -115,7 +117,7 @@ export default function ReportsDashboard() {
           }
         } else {
           setIsDepartmentLocked(false);
-          console.log("ReportsDashboard: User is admin, department can be changed");
+
         }
       } else {
         console.warn("No user found in localStorage for ReportsDashboard");

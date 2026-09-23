@@ -620,14 +620,10 @@ export default function DiscountRequests() {
             onClick: () => {
               if (isMobile) {
                 window.open(
-                  "https://support.google.com/chrome/answer/3220216?co=GENIE.Platform%3DAndroid",
-                  "_blank"
-                );
+                  "https://support.google.com/chrome/answer/3220216?co=GENIE.Platform%3DAndroid", "_blank", "noopener,noreferrer");
               } else {
                 window.open(
-                  "https://support.google.com/chrome/answer/3220216",
-                  "_blank"
-                );
+                  "https://support.google.com/chrome/answer/3220216", "_blank", "noopener,noreferrer");
               }
             },
           },

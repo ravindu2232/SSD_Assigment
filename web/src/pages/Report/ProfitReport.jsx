@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import api from '@/lib/api';
+import { escapeHtml } from '@/lib/escapeHtml';
 import { toast } from 'sonner';
 
 import { 
@@ -674,7 +675,7 @@ export default function MobileProfitReport() {
       </style></head>
       <body>
         <h1>Profit Report</h1>
-        <p>Period: ${fromDate} to ${toDate}</p>
+        <p>Period: ${escapeHtml(fromDate)} to ${escapeHtml(toDate)}</p>
         ${profitData.summary.cancelled_count > 0 ? `<p style="color:orange;"><strong>Note:</strong> ${profitData.summary.cancelled_count} cancelled invoice(s) excluded from totals.</p>` : ''}
         <div class="summary">
           <h2>Summary</h2>
@@ -692,7 +693,7 @@ export default function MobileProfitReport() {
           <tr><th>Service</th><th>Revenue</th><th>Cost</th><th>Profit</th><th>Margin</th></tr>
           ${profitData.profit_by_service.map(service => `
             <tr>
-              <td>${service.service_name}</td>
+              <td>${escapeHtml(service.service_name)}</td>
               <td>LKR ${service.revenue.toFixed(2)}</td>
               <td>LKR ${service.cost.toFixed(2)}</td>
               <td class="${service.profit >= 0 ? 'positive' : 'negative'}">LKR ${service.profit.toFixed(2)}</td>
@@ -708,9 +709,9 @@ export default function MobileProfitReport() {
             const pd = isCancelled ? { revenue: 0, profit: 0 } : calculateInvoiceProfit(inv);
             return `
               <tr class="${isCancelled ? 'cancelled-row' : ''}">
-                <td>${inv.inv_no}${isCancelled ? ' [CANCELLED]' : ''}</td>
+                <td>${escapeHtml(inv.inv_no)}${isCancelled ? ' [CANCELLED]' : ''}</td>
                 <td>${new Date(inv.inv_date).toLocaleDateString()}</td>
-                <td>${inv.type}</td>
+                <td>${escapeHtml(inv.type)}</td>
                 <td>LKR ${pd.revenue.toFixed(2)}</td>
                 <td class="${pd.profit >= 0 ? 'positive' : 'negative'}">LKR ${pd.profit.toFixed(2)}</td>
               </tr>
@@ -721,7 +722,29 @@ export default function MobileProfitReport() {
       </body></html>
     `;
 
-    const printWindow = window.open('', '_blank');
+    // This window is opened blank and then written into, so it deliberately
+    // does NOT pass "noopener": that would make window.open() return null and
+    // there would be nothing to write to. Reverse tabnabbing is not a risk here
+    // because no third-party document is ever loaded - only markup this
+    // application built, with every interpolation escaped (V-13).
+    //
+    // The external links in DiscountRequests.jsx DO navigate to another origin
+    // and do pass "noopener,noreferrer".
+    const printWindow = window.open('', '_blank', 'width=800,height=600');
+
+    // The original code dereferenced this immediately. With popups blocked -
+    // the default in several browsers - window.open returns null and the whole
+    // report export died with an unhandled TypeError.
+    if (!printWindow) {
+      toast.error('Popup blocked. Allow popups to print the report.');
+
+      return;
+    }
+
+    // V-13: safe by construction - every value interpolated into this
+    // template is escaped with escapeHtml() from @/lib/escapeHtml. The lint
+    // rule stays enabled so a NEW unescaped sink cannot be added silently.
+    // eslint-disable-next-line no-restricted-syntax
     printWindow.document.write(printContent);
     printWindow.document.close();
     printWindow.print();

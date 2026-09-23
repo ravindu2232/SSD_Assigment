@@ -34,6 +34,13 @@ export default defineConfig(({ command }) => ({
     drop: command === "build" ? ["console", "debugger"] : [],
   },
 
+  // V-13: escapeHtml has a jsdom-backed regression suite that parses the
+  // escaped output to prove the browser sees text, not elements.
+  test: {
+    environment: "jsdom",
+    include: ["src/**/*.test.{js,jsx}"],
+  },
+
   server: {
     // Do not silently fall through to another port: if 5173 is taken, fail
     // loudly rather than serving the dev app on an origin that is not in the

@@ -32,6 +32,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { validateSpreadsheetFile, validateRowCount } from "@/lib/validateUpload";
 
 /**
  * IMPORTANT:
@@ -332,23 +333,19 @@ export default function Products() {
   }, []);
 
   const handleFileUpload = useCallback(
-    (event) => {
+    async (event) => {
       const file = event.target.files[0];
       if (!file) return;
 
-      if (file.size > 10 * 1024 * 1024) {
-        toast.error("File size should be less than 10MB");
-        return;
-      }
-
-      const validTypes = [
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "application/vnd.ms-excel",
-        "text/csv",
-      ];
-
-      if (!validTypes.includes(file.type) && !file.name.match(/\.(xlsx|xls|csv)$/)) {
-        toast.error("Please upload a valid Excel or CSV file");
+      // V-17: this was the only upload path in the app that validated properly
+      // (10 MB cap plus a type allow-list). It now uses the shared validator so
+      // all four paths behave identically, and it additionally gains a
+      // magic-byte check - the reported MIME type and the extension are both
+      // attacker-controlled, the file signature is not.
+      const check = await validateSpreadsheetFile(file);
+      if (!check.ok) {
+        toast.error(check.error);
+        event.target.value = "";
         return;
       }
 

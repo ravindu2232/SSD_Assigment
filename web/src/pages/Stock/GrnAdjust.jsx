@@ -54,6 +54,7 @@ import {
   ArrowUpDown,
   Printer,
 } from "lucide-react";
+import { validateSpreadsheetFile, validateRowCount } from "@/lib/validateUpload";
 
 // Main Page Component
 export default function GrnAdjust() {
@@ -1219,9 +1220,22 @@ const BulkAdjustModal = ({ onClose, onSuccess }) => {
   const [bulkReason, setBulkReason] = useState("");
   const [file, setFile] = useState(null);
 
-  const handleFileUpload = (e) => {
+  // V-17: this handler performed NO validation whatsoever - the whole check was
+  // `if (!file) return;` - and then handed arbitrary bytes of arbitrary size to
+  // XLSX.read(). The accept=".xlsx,.xls,.csv" attribute on the input is only a
+  // file-picker hint and is bypassed by drag-and-drop or by renaming a file.
+  // Now size, extension, reported MIME type and magic bytes are all checked
+  // before the parser sees anything.
+  const handleFileUpload = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
+
+    const check = await validateSpreadsheetFile(file);
+    if (!check.ok) {
+      toast.error(check.error);
+      e.target.value = ""; // let the operator retry with the same filename
+      return;
+    }
 
     const reader = new FileReader();
     reader.onload = (e) => {
@@ -1230,6 +1244,14 @@ const BulkAdjustModal = ({ onClose, onSuccess }) => {
         const workbook = XLSX.read(data, { type: "array" });
         const worksheet = workbook.Sheets[workbook.SheetNames[0]];
         const jsonData = XLSX.utils.sheet_to_json(worksheet);
+
+        // V-17: cap the row count before mapping, so a sheet claiming a
+        // million rows cannot lock up the till.
+        const rowCheck = validateRowCount(jsonData);
+        if (!rowCheck.ok) {
+          toast.error(rowCheck.error);
+          return;
+        }
 
         const parsedAdjustments = jsonData
           .map((row, index) => ({
