@@ -35,7 +35,7 @@ The report describes the original exploit, root cause, fix and verification for 
 | Configuration and dependencies | Restricted CORS, response headers, safe error handling, HTTPS-oriented frontend configuration and updated Laravel/npm dependencies. |
 | New feature | Google OpenID Connect sign-in using Authorization Code + PKCE, with server-side ID-token verification and pre-provisioned staff accounts. |
 
-Five deliberately deferred improvements and their reasons are documented in the assignment report. The project is not a deliberately vulnerable teaching application.
+Deferred improvements and their reasons are documented in the assignment report. The project is not a deliberately vulnerable teaching application.
 
 ## Reproduce locally
 
@@ -65,6 +65,10 @@ For Google sign-in, configure the Google client ID, client secret and callback U
 ## Verification
 
 The root [API workflow](.github/workflows/api-security.yml) and [web workflow](.github/workflows/web-security.yml) run on `main` and on pull requests. They install dependencies, run the security and full test suites, check advisories, and scan for secrets. The API workflow uses a separate MySQL service database.
+
+The [runtime proof-of-concept suite](evidence/poc/README.md) exercises the original attack paths against a seeded, **isolated** local API. Do not point it at a production database.
+
+Local verification on 23 September 2026: API security suite 90 passing tests; full API suite 92 passing tests; frontend 19 passing tests; security lint and production build passed; Composer audit reported no advisories; npm audit reported zero vulnerabilities; the runtime PoC found **0 of 14 attacks still exploitable**. The runtime check used a fresh, separate local database, not production data. These results do not replace a live OAuth round-trip and deployment-specific testing.
 
 ```sh
 cd api

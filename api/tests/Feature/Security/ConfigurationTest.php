@@ -58,8 +58,15 @@ class ConfigurationTest extends SecurityTestCase
     {
         // RFC 6797 s7.2 forbids it, and sending it on a local http:// dev
         // server would pin the developer's browser to HTTPS for localhost.
+        // Use explicit schemes: CI's production-safe APP_URL is HTTPS, so a
+        // relative URL does not necessarily create a plain-HTTP request.
         $this->assertNull(
-            $this->getJson('/api/login')->headers->get('Strict-Transport-Security')
+            $this->getJson('http://localhost/api/login')->headers->get('Strict-Transport-Security')
+        );
+
+        $this->assertSame(
+            'max-age=31536000; includeSubDomains; preload',
+            $this->getJson('https://localhost/api/login')->headers->get('Strict-Transport-Security')
         );
     }
 
