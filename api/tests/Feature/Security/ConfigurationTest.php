@@ -3,6 +3,8 @@
 
 namespace Tests\Feature\Security;
 
+use PHPUnit\Framework\Attributes\DataProvider;
+
 /**
  * V-07, V-08, V-09 and the OIDC handshake - configuration-level controls.
  */
@@ -12,9 +14,7 @@ class ConfigurationTest extends SecurityTestCase
     // V-09  Security response headers
     // =======================================================================
 
-    /**
-     * @dataProvider requiredHeaders
-     */
+    #[DataProvider('requiredHeaders')]
     public function test_security_headers_are_present(string $header, string $expected): void
     {
         $response = $this->getJson('/api/login');

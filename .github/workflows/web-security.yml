@@ -15,7 +15,7 @@ name: Security
 
 on:
   push:
-    branches: [main, 'feat/**']
+    branches: [main]
   pull_request:
     branches: [main]
   schedule:
@@ -28,6 +28,9 @@ jobs:
   build:
     name: Lint, test and build
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
 
     steps:
       - uses: actions/checkout@v4
@@ -36,6 +39,7 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+          cache-dependency-path: web/package-lock.json
 
       - name: Install dependencies
         run: npm ci
@@ -56,6 +60,9 @@ jobs:
   dependencies:
     name: Dependency advisories
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
 
     steps:
       - uses: actions/checkout@v4
@@ -64,6 +71,7 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+          cache-dependency-path: web/package-lock.json
 
       - run: npm ci
 
@@ -85,7 +93,7 @@ jobs:
 
       - name: No environment file may be tracked
         run: |
-          leaked=$(git ls-files | grep -E '^\.env($|\.)' | grep -v '\.env\.example' || true)
+          leaked=$(git ls-files | grep -E '(^|/)\.env($|\.)' | grep -v '\.env\.example$' || true)
           if [ -n "$leaked" ]; then
             echo "::error::Environment files are tracked (V-14):"
             echo "$leaked"
@@ -98,7 +106,7 @@ jobs:
           # The root cause of V-14 was not a careless commit - it was that the
           # stock Vite .gitignore had no .env rule at all, so nothing prevented
           # it. Assert the rule exists, not just that the file is currently gone.
-          if ! grep -qE '^\.env$' .gitignore; then
+          if ! grep -qE '^\.env$' web/.gitignore; then
             echo "::error::.gitignore does not exclude .env (V-14 root cause)."
             exit 1
           fi

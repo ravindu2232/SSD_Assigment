@@ -4,6 +4,7 @@
 namespace Tests\Feature\Security;
 
 use App\Models\GrnItem;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * V-20 - wholesale cost and margin must not reach an employee's response.
@@ -57,9 +58,7 @@ class ResponseFilteringTest extends SecurityTestCase
         return str_replace('{grn}', (string) $this->colomboGrn->id, $template);
     }
 
-    /**
-     * @dataProvider employeeReachableStockEndpoints
-     */
+    #[DataProvider('employeeReachableStockEndpoints')]
     public function test_an_employee_never_receives_cost_or_margin(string $uri): void
     {
         $response = $this->actingAs($this->colomboCashier, 'sanctum')->getJson($this->url($uri));
@@ -80,9 +79,7 @@ class ResponseFilteringTest extends SecurityTestCase
         }
     }
 
-    /**
-     * @dataProvider employeeReachableStockEndpoints
-     */
+    #[DataProvider('employeeReachableStockEndpoints')]
     public function test_an_employee_still_gets_what_they_need(string $uri): void
     {
         // The counterpart of the test above. Removing cost must not remove the

@@ -4,6 +4,7 @@
 namespace Tests\Feature\Security;
 
 use App\Models\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * V-01, V-02, V-03 - broken access control.
@@ -76,9 +77,7 @@ class AccessControlTest extends SecurityTestCase
     // V-02  Privileged routes had no role check
     // =======================================================================
 
-    /**
-     * @dataProvider privilegedEndpoints
-     */
+    #[DataProvider('privilegedEndpoints')]
     public function test_privileged_endpoints_refuse_an_employee(string $method, string $uri, array $payload = []): void
     {
         $response = $this->actingAs($this->colomboCashier, 'sanctum')

@@ -34,6 +34,7 @@
         </testsuite>
         <testsuite name="Feature">
             <directory>tests/Feature</directory>
+            <exclude>tests/Feature/Security</exclude>
         </testsuite>
         <testsuite name="Security">
             <directory>tests/Feature/Security</directory>

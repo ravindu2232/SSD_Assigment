@@ -5,6 +5,7 @@ namespace Tests\Feature\Security;
 
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * V-05 and V-06 - authentication and session lifecycle.
@@ -98,9 +99,7 @@ class AuthenticationTest extends SecurityTestCase
     // V-05c  Password policy
     // =======================================================================
 
-    /**
-     * @dataProvider weakPasswords
-     */
+    #[DataProvider('weakPasswords')]
     public function test_weak_passwords_are_rejected(string $password, string $why): void
     {
         // Password::uncompromised() uses the HIBP k-anonymity range API.

@@ -15,7 +15,7 @@ name: Security
 
 on:
   push:
-    branches: [main, 'feat/**']
+    branches: [main]
   pull_request:
     branches: [main]
   schedule:
@@ -30,6 +30,9 @@ jobs:
   tests:
     name: Security regression suite
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
 
     services:
       mysql:
@@ -63,8 +66,8 @@ jobs:
       - name: Cache Composer packages
         uses: actions/cache@v4
         with:
-          path: vendor
-          key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
+          path: api/vendor
+          key: ${{ runner.os }}-composer-${{ hashFiles('api/composer.lock') }}
 
       - name: Install dependencies
         # --no-dev is wrong here: the suite needs PHPUnit. Production installs
@@ -94,6 +97,9 @@ jobs:
   dependencies:
     name: Dependency advisories
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
 
     steps:
       - uses: actions/checkout@v4
@@ -125,11 +131,13 @@ jobs:
 
       - name: No environment file may be tracked
         run: |
-          if git ls-files --error-unmatch .env 2>/dev/null; then
-            echo "::error::.env is tracked. Environment files must never be committed (V-14)."
+          leaked=$(git ls-files | grep -E '(^|/)\.env($|\.)' | grep -v '\.env\.example$' || true)
+          if [ -n "$leaked" ]; then
+            echo "::error::Environment files are tracked (V-14):"
+            echo "$leaked"
             exit 1
           fi
-          echo "No .env in the index."
+          echo "No environment files in the index."
 
       - name: No runtime logs may be tracked
         run: |
