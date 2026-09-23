@@ -28,7 +28,7 @@ class CreateReturnToStockTable extends Migration
             $table->text('reason')->nullable();
 
             // Audit
-            $table->unsignedBigInteger('returned_by');
+            $table->unsignedBigInteger('returned_by')->nullable();
             $table->timestamp('returned_at');
 
             $table->unsignedBigInteger('approved_by')->nullable();

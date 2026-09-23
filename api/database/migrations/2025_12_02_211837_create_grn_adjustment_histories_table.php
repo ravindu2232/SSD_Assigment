@@ -35,7 +35,7 @@ class CreateGrnAdjustmentHistoriesTable extends Migration
             $table->boolean('return_to_stock')->default(false);
 
             // Audit
-            $table->unsignedBigInteger('adjusted_by');
+            $table->unsignedBigInteger('adjusted_by')->nullable();
             $table->timestamp('adjusted_at');
 
             $table->timestamps();

@@ -3,6 +3,7 @@
 
 namespace Tests\Feature\Security;
 
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
 
 /**
@@ -102,6 +103,20 @@ class AuthenticationTest extends SecurityTestCase
      */
     public function test_weak_passwords_are_rejected(string $password, string $why): void
     {
+        // Password::uncompromised() uses the HIBP k-anonymity range API.
+        // Keep this regression test deterministic and offline: return the
+        // matching SHA-1 suffix for the one breach-corpus test password, while
+        // still exercising the real Laravel verifier and its HTTP request.
+        if ($why === 'a password in the breach corpus') {
+            $hash = strtoupper(sha1($password));
+            $prefix = substr($hash, 0, 5);
+            $suffix = substr($hash, 5);
+
+            Http::fake([
+                "https://api.pwnedpasswords.com/range/{$prefix}" => Http::response("{$suffix}:1\r\n", 200),
+            ]);
+        }
+
         $response = $this->actingAs($this->admin, 'sanctum')
             ->postJson('/api/register', [
                 'full_name' => 'Weak Password Probe',
@@ -114,6 +129,10 @@ class AuthenticationTest extends SecurityTestCase
             ]);
 
         $this->assertSame(422, $response->status(), "Should have rejected $why");
+
+        if ($why === 'a password in the breach corpus') {
+            Http::assertSent(fn ($request) => $request->url() === "https://api.pwnedpasswords.com/range/{$prefix}");
+        }
     }
 
     public static function weakPasswords(): array
