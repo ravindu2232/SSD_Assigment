@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import api from "@/lib/api";
+import { buildInvoicePayload } from "@/lib/invoicePayload";
 
 // Import icons
 import {
@@ -913,37 +914,16 @@ export default function CreateInvoice() {
       );
 
       if (itemType === "product") {
-        const payload = {
-          inv_date: new Date().toISOString().split("T")[0],
-          customer_type: customerType,
-          department_id: Number(departmentId),
+        const payload = buildInvoicePayload({
+          invDate: new Date().toISOString().split("T")[0],
+          customerType,
+          customerCode: selectedCustomer,
+          departmentId,
           type: invoiceType,
           service: serviceDescription || "Tire Service",
-          payment_status: "pending",
-          total_amount: totalAmount,
-          total_discount:
-            totalDiscount +
-            (requestedDiscount *
-              cart.find((i) => i.product_code === productCode)?.qty || 1),
-          net_total:
-            netTotal -
-            (requestedDiscount *
-              cart.find((i) => i.product_code === productCode)?.qty || 1),
-          pay_amount: 0,
-          credit_paid: 0,
-          balance:
-            netTotal -
-            (requestedDiscount *
-              cart.find((i) => i.product_code === productCode)?.qty || 1),
-          credit_allocated: 0,
-          remaining_balance:
-            netTotal -
-            (requestedDiscount *
-              cart.find((i) => i.product_code === productCode)?.qty || 1),
-          is_credit_paid: false,
-          inv_by: currentUser.user_code,
-          note: note || "",
-          is_draft: true,
+          paymentStatus: "pending",
+          payAmount: 0,
+          note,
           items: cart.map((i) => ({
             product_code: i.product_code,
             product_name: i.product_name,
@@ -958,11 +938,7 @@ export default function CreateInvoice() {
             description: i.description || i.product_name,
             type: i.type || "product",
           })),
-        };
-
-        if (customerType === "save" && selectedCustomer) {
-          payload.customer_code = selectedCustomer;
-        }
+        });
 
         const res = await api.post("/invoices", payload);
         const createdInvoice = res.data?.data;
@@ -1840,32 +1816,16 @@ const printThermalReceipt = (invoiceData = null) => {
     });
     setCart(updatedCart);
 
-    const draftBalance =
-      paymentStatus === "credit"
-        ? Math.max(0, netTotal - creditAllocated - cashPaymentAmount)
-        : payAmount >= netTotal
-        ? payAmount - netTotal
-        : netTotal - payAmount;
-
-    const payload = {
-      inv_date: new Date().toISOString().split("T")[0],
-      customer_type: customerType,
-      department_id: Number(departmentId),
+    const payload = buildInvoicePayload({
+      invDate: new Date().toISOString().split("T")[0],
+      customerType,
+      customerCode: selectedCustomer,
+      departmentId,
       type: invoiceType,
       service: backendService,
-      payment_status: paymentStatus,
-      total_amount: totalAmount,
-      total_discount: totalDiscount,
-      net_total: netTotal,
-      pay_amount: cashPaymentAmount,
-      credit_paid: creditAllocated,
-      balance: draftBalance,
-      credit_allocated: creditAllocated,
-      remaining_balance: draftBalance,
-      is_credit_paid: paymentStatus === "credit" ? false : true,
-      inv_by: currentUser.user_code,
-      note: note || "",
-      is_draft: true,
+      paymentStatus,
+      payAmount: cashPaymentAmount,
+      note,
       items: updatedCart.map((i) => ({
         product_code: i.product_code,
         product_name: i.product_name,
@@ -1878,11 +1838,7 @@ const printThermalReceipt = (invoiceData = null) => {
         description: i.description || i.product_name,
         type: i.type || "product",
       })),
-    };
-
-    if (customerType === "save" && selectedCustomer) {
-      payload.customer_code = selectedCustomer;
-    }
+    });
 
     try {
       const res = await api.post("/invoices", payload);
@@ -1978,36 +1934,21 @@ const printThermalReceipt = (invoiceData = null) => {
       serviceDescription ||
       (invoiceType === "tire" ? "Tire Service" : "Service");
 
-    const finalBalance =
-      paymentStatus === "credit"
-        ? Math.max(0, payableTotal - creditAllocated - cashPaymentAmount)
-        : payAmount >= payableTotal
-        ? payAmount - payableTotal
-        : payableTotal - payAmount;
-
     const paidTowardsInvoice =
       paymentStatus === "credit"
         ? cashPaymentAmount
         : Math.min(payableTotal, Number(payAmount || 0));
 
-    const payload = {
-      inv_date: new Date().toISOString().split("T")[0],
-      customer_type: customerType,
-      department_id: Number(departmentId),
+    const payload = buildInvoicePayload({
+      invDate: new Date().toISOString().split("T")[0],
+      customerType,
+      customerCode: selectedCustomer,
+      departmentId,
       type: invoiceType,
       service: backendService,
-      payment_status: paymentStatus,
-      total_amount: totalAmount,
-      total_discount: totalDiscount,
-      net_total: payableTotal,
-      pay_amount: paidTowardsInvoice,
-      credit_paid: 0,
-      balance: finalBalance,
-      credit_allocated: creditAllocated,
-      remaining_balance: finalBalance,
-      is_credit_paid: paymentStatus === "credit" ? false : true,
-      inv_by: currentUser.user_code,
-      note: note || "",
+      paymentStatus,
+      payAmount: paidTowardsInvoice,
+      note,
       items: cart.map((i) => ({
         product_code: i.product_code,
         product_name: i.product_name,
@@ -2020,11 +1961,7 @@ const printThermalReceipt = (invoiceData = null) => {
         description: i.description || i.product_name,
         type: i.type || "product",
       })),
-    };
-
-    if (customerType === "save" && selectedCustomer) {
-      payload.customer_code = selectedCustomer;
-    }
+    });
 
     try {
       const res = await api.post("/invoices", payload);
